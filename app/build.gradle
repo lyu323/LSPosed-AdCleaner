@@ -7,7 +7,9 @@ plugins {
 def appVersion = '2.0.0'
 
 android {
-    namespace 'com.yuanbao.adcleaner.pro'
+    // namespace 决定 R / BuildConfig 的包名，必须与源码 package 一致；
+    // applicationId 单独改成新包名，用于绕开旧版签名冲突。
+    namespace 'com.yuanbao.adcleaner'
     compileSdk 34
 
     signingConfigs {
