@@ -12,7 +12,6 @@ public class HookMain implements IXposedHookLoadPackage {
 
     @Override
     public void handleLoadPackage(final XC_LoadPackage.LoadPackageParam lpparam) {
-        // 不 Hook 模块自己
         if (BuildConfig.MODULE_PACKAGE.equals(lpparam.packageName)) {
             return;
         }
@@ -29,7 +28,8 @@ public class HookMain implements IXposedHookLoadPackage {
                 return;
             }
 
-            L.d("生效 -> " + lpparam.packageName + " / " + lpparam.processName);
+            L.d("生效 -> " + lpparam.packageName + " / " + lpparam.processName
+                    + (prefs.allApps() ? " [全局模式]" : " [指定应用]"));
             new RuleEngine(prefs, lpparam.classLoader).applyAll();
         } catch (Throwable t) {
             L.e("handleLoadPackage 异常: " + lpparam.packageName, t);

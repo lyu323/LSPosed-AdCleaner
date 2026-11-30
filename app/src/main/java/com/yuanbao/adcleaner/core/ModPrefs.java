@@ -22,12 +22,22 @@ public final class ModPrefs {
     public static final String KEY_SCOPE = "scope_packages";
     public static final String KEY_CUSTOM = "custom_blocks";
     public static final String KEY_EXTRA = "extra_words";
+    public static final String KEY_ALL_APPS = "all_apps";
+    public static final String KEY_GLOBAL = "global_rules";
+
+    /** 作用域里的「全部应用」标记 */
+    public static final String ALL_APPS_MARK = "__ALL__";
+
+    /** 全局模式下仍要跳过的系统关键进程，避免误伤 */
+    private static final String[] SYSTEM_SKIP = {
+            "android", "com.android.systemui", "com.android.phone",
+            "com.android.settings", "org.lsposed.manager", "com.android.server"
+    };
 
     private final XSharedPreferences xp;
 
     public ModPrefs() {
         xp = new XSharedPreferences(BuildConfig.MODULE_PACKAGE, PREFS_NAME);
-        // 老设备上兼容；Android 7+ 会抛异常，忽略即可（LSPosed 下不需要）
         try {
             xp.makeWorldReadable();
         } catch (Throwable ignored) {
@@ -43,6 +53,16 @@ public final class ModPrefs {
         return xp.getBoolean(KEY_DEBUG, false);
     }
 
+    /** 全局内置广告特征库，默认开 */
+    public boolean globalRules() {
+        return xp.getBoolean(KEY_GLOBAL, true);
+    }
+
+    /** 应用到全部应用，默认开（新手零配置） */
+    public boolean allApps() {
+        return xp.getBoolean(KEY_ALL_APPS, true);
+    }
+
     public boolean ruleEnabled(Rule r) {
         return xp.getBoolean(r.key(), r.defaultOn);
     }
@@ -52,10 +72,7 @@ public final class ModPrefs {
         return v == null ? "" : v;
     }
 
-    /**
-     * 设置页「命中词扩展」里用户追加的词，会合并进所有规则的命中判断。
-     * 支持换行 / 逗号 / 分号分隔，// 开头整行是注释。
-     */
+    /** 设置页追加的命中词，支持换行 / 逗号 / 分号，// 开头整行注释 */
     public String[] extraWords() {
         String raw = xp.getString(KEY_EXTRA, "");
         if (raw == null || raw.trim().isEmpty()) return new String[0];
@@ -72,23 +89,25 @@ public final class ModPrefs {
         return out.toArray(new String[0]);
     }
 
-    /** 作用域包名集合，支持换行 / 逗号 / 分号分隔 */
     public Set<String> scope() {
-        String raw = xp.getString(KEY_SCOPE, AdRules.DEFAULT_SCOPE);
+        String raw = xp.getString(KEY_SCOPE, "");
         Set<String> out = new HashSet<>();
-        if (raw == null) {
-            return out;
-        }
+        if (raw == null) return out;
         for (String s : raw.split("[\\s,;]+")) {
             String p = s.trim();
-            if (!p.isEmpty()) {
-                out.add(p);
-            }
+            if (!p.isEmpty() && !ALL_APPS_MARK.equals(p)) out.add(p);
         }
         return out;
     }
 
     public boolean inScope(String packageName) {
-        return packageName != null && scope().contains(packageName);
+        if (packageName == null) return false;
+        if (allApps()) {
+            for (String s : SYSTEM_SKIP) {
+                if (s.equals(packageName)) return false;
+            }
+            return true;
+        }
+        return scope().contains(packageName);
     }
 }
