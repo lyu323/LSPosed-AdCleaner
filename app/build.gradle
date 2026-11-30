@@ -3,7 +3,7 @@ plugins {
 }
 
 // 发新版只改这里：versionName 与模块内显示的版本号会同步更新
-def appVersion = '1.0.0'
+def appVersion = '1.0.1'
 
 android {
     namespace 'com.yuanbao.adcleaner'
@@ -13,7 +13,7 @@ android {
         applicationId 'com.yuanbao.adcleaner'
         minSdk 27
         targetSdk 34
-        versionCode 1
+        versionCode 2
         versionName appVersion
         // AGP 8 不再默认生成 VERSION_NAME / APPLICATION_ID，这里显式声明
         buildConfigField "String", "APP_VERSION", "\"${appVersion}\""

@@ -6,7 +6,8 @@ import java.util.List;
 
 /**
  * 规则表：模块的全部「功能」都集中在这里。
- * 想加规则就复制一行改数据；想改命中范围就改下面的关键字数组。
+ * 想加规则就复制一行改数据；想改命中范围就改下面的关键字数组，
+ * 或直接在设置页「命中词扩展」里追加词，不用改代码。
  */
 public final class AdRules {
 
@@ -29,9 +30,13 @@ public final class AdRules {
             "/ad/", "ads.", "union.", "admob"
     };
 
-    /** 类名命中 → 判定为广告弹窗 / 开屏 */
+    /**
+     * 类名命中 → 判定为广告弹窗 / 插屏。
+     * v1.0.1：移除过宽的 "splash"，避免误拦目标 App 自己的启动页导致打不开。
+     */
     public static final String[] AD_CLASS_WORDS = {
-            "adactivity", "interstitial", "splash", "promotion", "ad_dialog", "advert"
+            "adactivity", "adsplash", "ad_splash", "interstitial",
+            "promotion", "ad_dialog", "advert"
     };
 
     /** adapter 类名命中 → 列表归零（默认关闭，可能误伤推荐流） */
@@ -44,6 +49,11 @@ public final class AdRules {
                     "hide_ad_views", "隐藏广告位", "按 View 的资源 id 名识别 Banner / 推广位，强制设为 GONE",
                     "HIDE_VIEW", "android.view.View", "setVisibility",
                     new String[]{"int"}, AD_ID_WORDS, true),
+
+            new Rule(
+                    "skip_ad_attach", "阻止广告位挂载", "v1.0.1 新增：广告 View 在 addView 阶段直接拦下，补上只改 visibility 的盲区",
+                    "SKIP_ATTACH", "android.view.ViewGroup", "addView",
+                    new String[]{"android.view.View"}, AD_ID_WORDS, true),
 
             new Rule(
                     "filter_ad_text", "清理广告文案", "TextView 文本命中广告词时置空，界面更干净",

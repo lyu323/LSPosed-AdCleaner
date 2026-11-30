@@ -18,6 +18,7 @@ import com.google.android.material.switchmaterial.SwitchMaterial;
 import com.yuanbao.adcleaner.BuildConfig;
 import com.yuanbao.adcleaner.R;
 import com.yuanbao.adcleaner.core.AdRules;
+import com.yuanbao.adcleaner.core.PrefsBridge;
 import com.yuanbao.adcleaner.core.Rule;
 
 import java.util.concurrent.ExecutorService;
@@ -26,18 +27,20 @@ import java.util.concurrent.Executors;
 /** 模块设置页。UI 侧不引用任何 Xposed 类，模块自身进程可正常运行。 */
 public class MainActivity extends AppCompatActivity {
 
-    // 与 ModPrefs.PREFS_NAME 保持一致；这里写字面量，避免 UI 侧加载 Xposed 相关类
+    // 与 PrefsBridge.PREFS_NAME / ModPrefs 保持一致；写字面量避免 UI 侧加载 Xposed 相关类
     private static final String PREFS = "adcleaner_settings";
     private static final String KEY_MASTER = "master_enabled";
     private static final String KEY_DEBUG = "debug_log";
     private static final String KEY_SCOPE = "scope_packages";
     private static final String KEY_CUSTOM = "custom_blocks";
+    private static final String KEY_EXTRA = "extra_words";
 
     private android.content.SharedPreferences sp;
     private SwitchMaterial swMaster;
     private SwitchMaterial swDebug;
     private EditText etScope;
     private EditText etCustom;
+    private EditText etExtra;
     private TextView tvVersion;
     private TextView tvUpdate;
     private MaterialButton btnDownload;
@@ -56,22 +59,22 @@ public class MainActivity extends AppCompatActivity {
         swDebug = findViewById(R.id.swDebug);
         etScope = findViewById(R.id.etScope);
         etCustom = findViewById(R.id.etCustom);
+        etExtra = findViewById(R.id.etExtraWords);
         tvVersion = findViewById(R.id.tvVersion);
         tvUpdate = findViewById(R.id.tvUpdate);
         btnDownload = findViewById(R.id.btnDownload);
 
         swMaster.setChecked(sp.getBoolean(KEY_MASTER, true));
         swDebug.setChecked(sp.getBoolean(KEY_DEBUG, false));
-        swMaster.setOnCheckedChangeListener((b, checked) ->
-                sp.edit().putBoolean(KEY_MASTER, checked).apply());
-        swDebug.setOnCheckedChangeListener((b, checked) ->
-                sp.edit().putBoolean(KEY_DEBUG, checked).apply());
+        swMaster.setOnCheckedChangeListener((b, checked) -> save(false));
+        swDebug.setOnCheckedChangeListener((b, checked) -> save(false));
 
         etScope.setText(sp.getString(KEY_SCOPE, AdRules.DEFAULT_SCOPE));
         etCustom.setText(sp.getString(KEY_CUSTOM, ""));
+        etExtra.setText(sp.getString(KEY_EXTRA, ""));
 
-        tvVersion.setText("当前版本  " + BuildConfig.APP_VERSION + "  ·  规则 " + AdRules.all().size() + " 条");
-        tvUpdate.setText("点「检查更新」从 GitHub 获取最新版本");
+        tvVersion.setText("当前版本  v" + BuildConfig.APP_VERSION + "  ·  规则 " + AdRules.all().size() + " 条");
+        tvUpdate.setText("点「检查更新」从 GitHub 获取最新 APK");
 
         buildRuleCards();
 
@@ -85,6 +88,10 @@ public class MainActivity extends AppCompatActivity {
         };
         etScope.setOnFocusChangeListener(autoSave);
         etCustom.setOnFocusChangeListener(autoSave);
+        etExtra.setOnFocusChangeListener(autoSave);
+
+        // 首次打开也生成并发布配置，保证 Hook 侧能读到
+        save(false);
     }
 
     private void buildRuleCards() {
@@ -96,8 +103,10 @@ public class MainActivity extends AppCompatActivity {
 
             SwitchMaterial sw = item.findViewById(R.id.ruleSwitch);
             sw.setChecked(sp.getBoolean(r.key(), r.defaultOn));
-            sw.setOnCheckedChangeListener((b, checked) ->
-                    sp.edit().putBoolean(r.key(), checked).apply());
+            sw.setOnCheckedChangeListener((b, checked) -> {
+                sp.edit().putBoolean(r.key(), checked).apply();
+                PrefsBridge.publish(this);
+            });
             box.addView(item);
         }
     }
@@ -108,7 +117,10 @@ public class MainActivity extends AppCompatActivity {
                 .putBoolean(KEY_DEBUG, swDebug.isChecked())
                 .putString(KEY_SCOPE, etScope.getText().toString().trim())
                 .putString(KEY_CUSTOM, etCustom.getText().toString().trim())
+                .putString(KEY_EXTRA, etExtra.getText().toString().trim())
                 .apply();
+        // apply() 可能把文件权限重置回 0600，每次写入后都要重新发布
+        PrefsBridge.publish(this);
         if (showToast) {
             Toast.makeText(this, "已保存，重启目标 App 后生效", Toast.LENGTH_SHORT).show();
         }
@@ -116,6 +128,7 @@ public class MainActivity extends AppCompatActivity {
 
     private void checkUpdate() {
         tvUpdate.setText("正在检查更新…");
+        btnDownload.setOnClickListener(null);
         btnDownload.setVisibility(View.GONE);
         io.execute(() -> {
             final UpdateChecker.Result res = UpdateChecker.check();
@@ -139,7 +152,9 @@ public class MainActivity extends AppCompatActivity {
 
                 if (hasNew) {
                     btnDownload.setVisibility(View.VISIBLE);
-                    btnDownload.setOnClickListener(v -> openUrl(res.url));
+                    final String target = res.apkUrl != null ? res.apkUrl : res.url;
+                    btnDownload.setText(res.apkUrl != null ? "下载新 APK" : "前往下载");
+                    btnDownload.setOnClickListener(v -> openUrl(target));
                 }
             });
         });

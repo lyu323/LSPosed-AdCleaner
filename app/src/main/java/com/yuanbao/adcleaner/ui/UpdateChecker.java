@@ -1,5 +1,6 @@
 package com.yuanbao.adcleaner.ui;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.ByteArrayOutputStream;
@@ -18,6 +19,8 @@ public final class UpdateChecker {
     public static final class Result {
         public String tag;
         public String url = REPO_URL;
+        /** Release 里第一个 .apk 附件的直链，没有则为 null */
+        public String apkUrl;
         public String body;
         public String error;
     }
@@ -60,6 +63,21 @@ public final class UpdateChecker {
             r.tag = j.optString("tag_name", null);
             r.url = j.optString("html_url", REPO_URL);
             r.body = j.optString("body", "");
+
+            // v1.0.1：优先给出 APK 直链，点「前往下载」直接下载安装包
+            JSONArray assets = j.optJSONArray("assets");
+            if (assets != null) {
+                for (int i = 0; i < assets.length(); i++) {
+                    JSONObject a = assets.optJSONObject(i);
+                    if (a != null && a.optString("name", "").endsWith(".apk")) {
+                        String link = a.optString("browser_download_url", null);
+                        if (link != null && !link.isEmpty()) {
+                            r.apkUrl = link;
+                            break;
+                        }
+                    }
+                }
+            }
         } catch (Exception e) {
             r.error = e.getClass().getSimpleName();
         } finally {
