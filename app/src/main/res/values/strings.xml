@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">轻净 · 广告精简</string>
+    <string name="xposed_desc">规则驱动的 LSPosed 去广告 / 界面精简模块，支持设置页、作用域限定、调试日志与 GitHub 更新检查。</string>
+    <string name="hero_title">让界面回到干净的样子</string>
+    <string name="hero_desc">在 LSPosed 管理器里启用模块并勾选作用域，重启目标 App 即可生效。规则、作用域、自定义拦截都在本页配置，改完不用重新编译。</string>
+</resources>

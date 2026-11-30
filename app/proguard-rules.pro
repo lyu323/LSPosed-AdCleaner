@@ -1,0 +1,3 @@
+-keep class com.yuanbao.adcleaner.HookMain { *; }
+-keep class com.yuanbao.adcleaner.core.** { *; }
+-dontwarn de.robv.android.xposed.**

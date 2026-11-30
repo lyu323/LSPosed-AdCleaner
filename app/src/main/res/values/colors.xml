@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="primary">#FF3D7BE5</color>
+    <color name="primary_dark">#FF2B5FBF</color>
+    <color name="accent">#FF0FA893</color>
+    <color name="bg">#FFF4F6FB</color>
+    <color name="surface">#FFFFFFFF</color>
+    <color name="text_main">#FF1B2233</color>
+    <color name="text_sub">#FF77809A</color>
+    <color name="divider">#FFE5EAF4</color>
+    <color name="input_bg">#FFF6F8FD</color>
+    <color name="on_header">#FFFFFFFF</color>
+    <color name="header_start">#FF4A7BF0</color>
+    <color name="header_end">#FF12B5A5</color>
+    <color name="ic_launcher_background">#FF3D7BE5</color>
+</resources>
