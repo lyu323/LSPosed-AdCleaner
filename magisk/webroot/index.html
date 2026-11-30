@@ -5,86 +5,74 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>轻净 · 广告精简</title>
 <style>
-  :root{
-    --bg:#f4f6fb; --card:#fff; --main:#1b2233; --sub:#77809a;
-    --brand1:#4a7bf0; --brand2:#12b5a5; --line:#e5eaf4; --ok:#0fa893;
-  }
-  @media (prefers-color-scheme: dark){
-    :root{--bg:#101522;--card:#1b2233;--main:#eff3ff;--sub:#98a2bc;--line:#2c364c;--ok:#3fd6be;}
-  }
+  :root{--bg:#f4f6fb;--card:#fff;--main:#1b2233;--sub:#77809a;--brand1:#4a7bf0;--brand2:#12b5a5;--line:#e5eaf4;--ok:#0fa893;--warn:#e07b39}
+  @media (prefers-color-scheme: dark){:root{--bg:#101522;--card:#1b2233;--main:#eff3ff;--sub:#98a2bc;--line:#2c364c;--ok:#3fd6be}}
   *{box-sizing:border-box}
-  body{margin:0;background:var(--bg);color:var(--main);
-    font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC",sans-serif;
-    -webkit-font-smoothing:antialiased;padding-bottom:32px}
+  body{margin:0;background:var(--bg);color:var(--main);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC",sans-serif;-webkit-font-smoothing:antialiased;padding-bottom:32px}
   .hero{background:linear-gradient(100deg,var(--brand1),var(--brand2));color:#fff;padding:26px 20px 30px}
   .hero h1{margin:0;font-size:22px;letter-spacing:.5px}
   .hero p{margin:8px 0 0;font-size:13px;opacity:.9;line-height:1.6}
-  .badge{display:inline-block;margin-top:14px;padding:5px 12px;border-radius:999px;
-    background:rgba(255,255,255,.2);font-size:12px}
+  .badge{display:inline-block;margin-top:14px;padding:5px 12px;border-radius:999px;background:rgba(255,255,255,.2);font-size:12px}
   .wrap{padding:16px;max-width:720px;margin:0 auto}
-  .card{background:var(--card);border-radius:18px;padding:18px;margin-bottom:14px;
-    box-shadow:0 2px 10px rgba(30,50,90,.06)}
+  .card{background:var(--card);border-radius:18px;padding:18px;margin-bottom:14px;box-shadow:0 2px 10px rgba(30,50,90,.06)}
   .card h2{margin:0 0 10px;font-size:15px}
   .card p,.card li{font-size:13px;color:var(--sub);line-height:1.75;margin:0}
-  ol{margin:6px 0 0;padding-left:20px}
-  ol li{margin-bottom:6px}
-  .ok{color:var(--ok);font-weight:600}
+  ol{margin:6px 0 0;padding-left:20px} ol li{margin-bottom:6px}
+  .ok{color:var(--ok);font-weight:600} .warn{color:var(--warn);font-weight:600}
+  .stat{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
+  .stat div{flex:1;min-width:90px;text-align:center;background:rgba(127,150,200,.08);border-radius:12px;padding:12px 6px}
+  .stat b{display:block;font-size:20px;color:var(--brand1)} .stat span{font-size:11px;color:var(--sub)}
   .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
   .tile{background:rgba(127,150,200,.08);border:1px solid var(--line);border-radius:12px;padding:12px}
-  .tile b{display:block;font-size:13px;margin-bottom:4px}
-  .tile span{font-size:11px;color:var(--sub);line-height:1.5}
-  .stat{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
-  .stat div{flex:1;min-width:90px;text-align:center;background:rgba(127,150,200,.08);
-    border-radius:12px;padding:12px 6px}
-  .stat b{display:block;font-size:20px;color:var(--brand1)}
-  .stat span{font-size:11px;color:var(--sub)}
-  button,.btn{display:block;width:100%;margin-top:10px;padding:12px;border:0;border-radius:12px;
-    background:linear-gradient(100deg,var(--brand1),var(--brand2));color:#fff;
-    font-size:14px;font-weight:600;cursor:pointer;text-align:center;text-decoration:none}
+  .tile b{display:block;font-size:13px;margin-bottom:4px} .tile span{font-size:11px;color:var(--sub);line-height:1.5}
+  .btn{display:block;width:100%;margin-top:10px;padding:12px;border:0;border-radius:12px;background:linear-gradient(100deg,var(--brand1),var(--brand2));color:#fff;font-size:14px;font-weight:600;cursor:pointer;text-align:center;text-decoration:none}
   .btn.sec{background:transparent;color:var(--brand1);border:1px solid var(--line)}
   .foot{text-align:center;font-size:11px;color:var(--sub);margin-top:18px;line-height:1.7}
-  code{background:rgba(127,150,200,.12);padding:1px 5px;border-radius:5px;font-size:11px}
 </style>
 </head>
 <body>
 
 <div class="hero">
   <h1>轻净 · 广告精简</h1>
-  <p>开箱即用的 LSPosed 模块 · 内置全局广告特征库 · 自动识别，不用手填类名和域名</p>
-  <span class="badge">v1.0.2 · KernelSU / Magisk WebUI</span>
+  <p>开箱即用的 LSPosed 模块 · 独立签名版 · 应用内直接下载安装更新</p>
+  <span class="badge">v2.0.0 · KernelSU / Magisk WebUI</span>
 </div>
 
 <div class="wrap">
 
   <div class="card">
-    <h2>✅ 这个模块已经刷进来了</h2>
-    <p>刷写包只负责把模块 APK 装进系统。<span class="ok">真正生效还要在 LSPosed 管理器里启用模块并勾选作用域</span>，这一步不能省。</p>
-    <div class="stat">
-      <div><b>10</b><span>条可开关规则</span></div>
-      <div><b>150+</b><span>内置广告特征</span></div>
-      <div><b>0</b><span>需要手填的内容</span></div>
-    </div>
+    <h2>✅ 装不上的问题已修复</h2>
+    <p>之前报 <b>「与已安装 APK 签名不一致」</b>，是因为每次 CI 构建都生成了不同的调试签名。
+       v2.0.0 起改为 <span class="ok">新包名 + 随仓库分发的固定签名</span>：</p>
+    <p style="margin-top:6px">· 旧版装着的设备<b>不用先卸载</b>，直接装新版即可<br>
+       · 以后所有版本签名一致，可以正常覆盖升级<br>
+       · 设置页有「一键卸载旧版」，装完顺手清理残留</p>
+    <p class="warn" style="margin-top:8px">换包名后，请在 LSPosed 里重新勾选模块和目标 App 作用域。</p>
   </div>
 
   <div class="card">
     <h2>三步用起来</h2>
     <ol>
-      <li>确认桌面出现「轻净 · 广告精简」图标（没有就点模块列表的 ▶ 按钮补装）</li>
+      <li>装好桌面「轻净 · 广告精简」APK（没有就点模块列表 ▶ 按钮补装）</li>
       <li>打开 LSPosed 管理器 → 模块 → 勾选本模块 → 勾选要生效的 App</li>
-      <li>强制停止并重新打开目标 App，广告位 / 弹窗 / 请求会自动被识别和精简</li>
+      <li>强制停止并重新打开目标 App，广告自动被识别和精简</li>
     </ol>
-    <button onclick="copy('org.lsposed.manager')">复制 LSPosed 管理器包名</button>
+    <div class="stat">
+      <div><b>11</b><span>条可开关规则</span></div>
+      <div><b>160+</b><span>内置广告特征</span></div>
+      <div><b>0</b><span>需要手填的内容</span></div>
+    </div>
   </div>
 
   <div class="card">
-    <h2>内置了什么</h2>
+    <h2>这版新增什么</h2>
     <div class="grid">
-      <div class="tile"><b>全局 SDK 识别</b><span>穿山甲 / 优量汇 / AdMob / 百度 / 快手 / Mintegral 等常见 SDK 类名与初始化方法</span></div>
-      <div class="tile"><b>广告域名拦截</b><span>内置常见广告接口特征，WebView 加载时自动跳过</span></div>
-      <div class="tile"><b>广告位识别</b><span>按资源 id 名自动隐藏 Banner、推广位、悬浮广告</span></div>
-      <div class="tile"><b>文案清理</b><span>中英文广告文案命中即置空，界面更干净</span></div>
-      <div class="tile"><b>应用选择</b><span>设置页可「应用到全部」，也能逐个勾选已安装应用</span></div>
-      <div class="tile"><b>高级自定义</b><span>命中词扩展、类名#方法名拦截、调试日志，全部折叠不打扰新手</span></div>
+      <div class="tile"><b>应用内更新</b><span>检查到新版后直接在应用里下载 APK、显示进度，下载完自动调起安装，不跳浏览器</span></div>
+      <div class="tile"><b>一键预设</b><span>极简 / 均衡 / 激进三套规则组合，点一下切换，不用逐条拨开关</span></div>
+      <div class="tile"><b>排除名单</b><span>全局生效时也能指定「不生效」的应用，保护银行、支付类 App</span></div>
+      <div class="tile"><b>配置备份</b><span>设置与规则开关导出为 JSON 到剪贴板，换机粘贴导入</span></div>
+      <div class="tile"><b>状态一览</b><span>顶部三格显示已启用规则数、生效范围、内置特征数</span></div>
+      <div class="tile"><b>POST 广告拦截</b><span>新增 WebView.postUrl 广告接口拦截，覆盖更全</span></div>
     </div>
   </div>
 
@@ -92,12 +80,12 @@
     <h2>模块列表里的两个按钮</h2>
     <p><b>▶ 动作</b>：检查 / 补装 APK，并直接打开设置页。<br>
        <b>&lt;&gt; WebUI</b>：就是当前这个页面，随时回来看说明。</p>
-    <p style="margin-top:8px">如果界面被误伤，进设置页关掉对应规则，或点「恢复推荐设置」。</p>
+    <p style="margin-top:8px">界面被误伤？进设置页切到「极简」预设，或点「恢复推荐」。</p>
   </div>
 
   <div class="card">
     <h2>仓库与更新</h2>
-    <p>GitHub：<code>lyu323/LSPosed-AdCleaner</code><br>每个版本独立 tag / Release，旧版本保留不覆盖。</p>
+    <p>GitHub：<b>lyu323/LSPosed-AdCleaner</b><br>每个版本独立 tag / Release，旧版本保留不覆盖。</p>
     <a class="btn" href="https://github.com/lyu323/LSPosed-AdCleaner/releases/latest" target="_blank">查看最新版本</a>
     <a class="btn sec" href="https://github.com/lyu323/LSPosed-AdCleaner" target="_blank">打开仓库</a>
   </div>
@@ -108,25 +96,5 @@
   </div>
 
 </div>
-
-<script>
-function copy(t){
-  try{
-    if(navigator.clipboard && navigator.clipboard.writeText){
-      navigator.clipboard.writeText(t);
-      toast('已复制：' + t);
-    }else{
-      var i=document.createElement('textarea');i.value=t;document.body.appendChild(i);
-      i.select();document.execCommand('copy');document.body.removeChild(i);
-      toast('已复制：' + t);
-    }
-  }catch(e){ toast('复制失败，请手动记录：' + t); }
-}
-function toast(s){
-  var d=document.createElement('div');d.textContent=s;
-  d.style.cssText='position:fixed;left:50%;bottom:28px;transform:translateX(-50%);background:rgba(20,30,50,.9);color:#fff;padding:10px 18px;border-radius:999px;font-size:13px;z-index:99';
-  document.body.appendChild(d);setTimeout(function(){d.remove()},2000);
-}
-</script>
 </body>
 </html>

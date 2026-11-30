@@ -36,6 +36,11 @@ public final class AdRules {
                     new String[]{"java.lang.String"}, GlobalRules.AD_DOMAINS, true),
 
             new Rule(
+                    "block_ad_post", "拦截 POST 广告请求", "v2.0.0 新增：WebView.postUrl 命中的广告接口一并跳过",
+                    "BLOCK_URL", "android.webkit.WebView", "postUrl",
+                    new String[]{"java.lang.String", "byte[]"}, GlobalRules.AD_DOMAINS, true),
+
+            new Rule(
                     "block_ad_dialog", "屏蔽广告弹窗", "类名含广告特征的 Dialog 不弹出（默认关，按需开）",
                     "BLOCK_DIALOG", "android.app.Dialog", "show",
                     new String[0], GlobalRules.AD_WINDOW_WORDS, false),

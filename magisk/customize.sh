@@ -1,9 +1,9 @@
-# 轻净 · 广告精简 —— 刷写安装器 v1.0.2
-# 兼容 Magisk / KernelSU / APatch 模块格式。
-# 这个模块不修改系统，只负责把 LSPosed 模块 APK 装进系统。
+# 轻净 · 广告精简 —— 刷写安装器 v2.0.0
+# 兼容 Magisk / KernelSU / APatch 模块格式，不修改系统，只负责安装 APK。
 
 ui_print "--------------------------------"
-ui_print "  轻净 · 广告精简  v1.0.2"
+ui_print "  轻净 · 广告精简  v2.0.0"
+ui_print "  独立签名版，可直接安装，不与旧版冲突"
 ui_print "--------------------------------"
 
 APK=$(ls "$MODPATH"/AdCleaner-*.apk 2>/dev/null | head -n 1)
@@ -19,10 +19,8 @@ else
   ui_print "! 包内未找到 APK，请重新下载完整刷写包"
 fi
 
-ui_print "模块列表里新增了两个按钮："
-ui_print "  ▶ 动作   -> 检查/补装 APK 并打开设置页"
-ui_print "  <> WebUI -> 打开图文说明页"
+ui_print "模块列表：▶ 动作 = 补装并打开设置页；<> WebUI = 图文说明"
 ui_print ""
-ui_print "接下来：LSPosed 管理器 → 启用模块 → 勾选目标 App"
-ui_print "然后强制停止并重新打开目标 App"
+ui_print "换包名后请在 LSPosed 里重新勾选模块 + 目标 App 作用域"
+ui_print "设置页有「一键卸载旧版」可清理残留"
 ui_print "--------------------------------"

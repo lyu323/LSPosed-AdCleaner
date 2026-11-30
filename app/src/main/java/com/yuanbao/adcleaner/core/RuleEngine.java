@@ -101,6 +101,7 @@ public final class RuleEngine {
         if ("boolean".equals(s)) return boolean.class;
         if ("float".equals(s)) return float.class;
         if ("double".equals(s)) return double.class;
+        if ("byte[]".equals(s)) return byte[].class;
         return s;
     }
 

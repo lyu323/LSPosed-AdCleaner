@@ -5,12 +5,15 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Environment;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -29,10 +32,13 @@ import com.yuanbao.adcleaner.core.ModPrefs;
 import com.yuanbao.adcleaner.core.PrefsBridge;
 import com.yuanbao.adcleaner.core.Rule;
 
+import org.json.JSONObject;
+
+import java.io.File;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** 模块设置页：默认零配置可用，高级功能折叠，避免小白看不懂 */
+/** v2.0.0：零配置 + 应用内更新 + 预设/排除/备份，高级项折叠 */
 public class MainActivity extends AppCompatActivity {
 
     private static final String PREFS = ModPrefs.PREFS_NAME;
@@ -40,16 +46,19 @@ public class MainActivity extends AppCompatActivity {
     private SharedPreferences sp;
     private SwitchMaterial swMaster, swAllApps, swGlobal, swDebug;
     private EditText etScope, etCustom, etExtra;
-    private TextView tvVersion, tvUpdate, tvAppCount, tvFeature;
-    private MaterialButton btnDownload, btnAdvanced;
+    private TextView tvVersion, tvUpdate, tvAppCount, tvFeatureCount;
+    private TextView tvStatRules, tvStatApps, tvStatFeatures, tvPresetNow;
+    private MaterialButton btnDownload, btnAdvanced, btnUninstallLegacy;
+    private ProgressBar pbUpdate;
     private View advancedBox;
     private boolean advancedOpen = false;
+    private UpdateChecker.Result latest;
     private final ExecutorService io = Executors.newSingleThreadExecutor();
 
     private final ActivityResultLauncher<Intent> picker =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), r -> {
-                updateAppCount();
-                Toast.makeText(this, "已更新生效应用列表", Toast.LENGTH_SHORT).show();
+                refreshStatus();
+                Toast.makeText(this, "应用列表已更新", Toast.LENGTH_SHORT).show();
             });
 
     @Override
@@ -71,9 +80,15 @@ public class MainActivity extends AppCompatActivity {
         tvVersion = findViewById(R.id.tvVersion);
         tvUpdate = findViewById(R.id.tvUpdate);
         tvAppCount = findViewById(R.id.tvAppCount);
-        tvFeature = findViewById(R.id.tvFeatureCount);
+        tvFeatureCount = findViewById(R.id.tvFeatureCount);
+        tvStatRules = findViewById(R.id.tvStatRules);
+        tvStatApps = findViewById(R.id.tvStatApps);
+        tvStatFeatures = findViewById(R.id.tvStatFeatures);
+        tvPresetNow = findViewById(R.id.tvPresetNow);
         btnDownload = findViewById(R.id.btnDownload);
         btnAdvanced = findViewById(R.id.btnAdvanced);
+        btnUninstallLegacy = findViewById(R.id.btnUninstallLegacy);
+        pbUpdate = findViewById(R.id.pbUpdate);
         advancedBox = findViewById(R.id.advancedBox);
 
         swMaster.setChecked(sp.getBoolean(ModPrefs.KEY_MASTER, true));
@@ -81,7 +96,7 @@ public class MainActivity extends AppCompatActivity {
         swGlobal.setChecked(sp.getBoolean(ModPrefs.KEY_GLOBAL, true));
         swDebug.setChecked(sp.getBoolean(ModPrefs.KEY_DEBUG, false));
         swMaster.setOnCheckedChangeListener((b, c) -> save(false));
-        swAllApps.setOnCheckedChangeListener((b, c) -> { save(false); updateAppCount(); });
+        swAllApps.setOnCheckedChangeListener((b, c) -> { save(false); refreshStatus(); });
         swGlobal.setOnCheckedChangeListener((b, c) -> save(false));
         swDebug.setOnCheckedChangeListener((b, c) -> save(false));
 
@@ -89,21 +104,33 @@ public class MainActivity extends AppCompatActivity {
         etCustom.setText(sp.getString(ModPrefs.KEY_CUSTOM, ""));
         etExtra.setText(sp.getString(ModPrefs.KEY_EXTRA, ""));
 
-        tvVersion.setText("当前版本  v" + BuildConfig.APP_VERSION
-                + "  ·  规则 " + AdRules.all().size() + " 条");
-        tvFeature.setText("已内置 " + GlobalRules.featureCount()
+        tvVersion.setText("v" + BuildConfig.APP_VERSION + "  ·  独立签名版");
+        tvFeatureCount.setText("内置 " + GlobalRules.featureCount()
                 + " 条广告特征（SDK / 域名 / 资源 id / 文案），自动识别，无需手填");
-        tvUpdate.setText("点「检查更新」从 GitHub 获取最新 APK");
-        updateAppCount();
+        tvUpdate.setText("点「检查更新」，新版本会直接在应用内下载并安装");
+        refreshStatus();
 
         buildRuleCards();
 
-        findViewById(R.id.btnPickApps).setOnClickListener(v ->
-                picker.launch(new Intent(this, AppPickerActivity.class)));
+        // 旧版残留：新包名可直接安装，这里给一键清理入口
+        if (legacyInstalled()) {
+            btnUninstallLegacy.setVisibility(View.VISIBLE);
+            btnUninstallLegacy.setOnClickListener(v -> uninstallLegacy());
+        } else {
+            btnUninstallLegacy.setVisibility(View.GONE);
+        }
+
+        findViewById(R.id.btnPickApps).setOnClickListener(v -> openPicker(AppPickerActivity.MODE_SCOPE));
+        findViewById(R.id.btnPickExclude).setOnClickListener(v -> openPicker(AppPickerActivity.MODE_EXCLUDE));
         findViewById(R.id.btnOpenManager).setOnClickListener(v -> openManager());
         findViewById(R.id.btnCopyAll).setOnClickListener(v -> copyScope());
         findViewById(R.id.btnReset).setOnClickListener(v -> resetRecommended());
-        findViewById(R.id.btnEnableAllRules).setOnClickListener(v -> enableAllRules());
+        findViewById(R.id.btnEnableAllRules).setOnClickListener(v -> applyPreset("aggressive"));
+        findViewById(R.id.btnPresetSimple).setOnClickListener(v -> applyPreset("simple"));
+        findViewById(R.id.btnPresetBalanced).setOnClickListener(v -> applyPreset("balanced"));
+        findViewById(R.id.btnPresetAggressive).setOnClickListener(v -> applyPreset("aggressive"));
+        findViewById(R.id.btnExportCfg).setOnClickListener(v -> exportConfig());
+        findViewById(R.id.btnImportCfg).setOnClickListener(v -> importConfig());
         btnAdvanced.setOnClickListener(v -> toggleAdvanced());
         findViewById(R.id.btnSave).setOnClickListener(v -> save(true));
         findViewById(R.id.btnCheckUpdate).setOnClickListener(v -> checkUpdate());
@@ -117,35 +144,180 @@ public class MainActivity extends AppCompatActivity {
         save(false);
     }
 
+    private void openPicker(String mode) {
+        Intent i = new Intent(this, AppPickerActivity.class);
+        i.putExtra(AppPickerActivity.EXTRA_MODE, mode);
+        picker.launch(i);
+    }
+
     private void buildRuleCards() {
         LinearLayout box = findViewById(R.id.rulesContainer);
+        box.removeAllViews();
+        int idx = 1;
         for (Rule r : AdRules.all()) {
             View item = LayoutInflater.from(this).inflate(R.layout.item_rule, box, false);
-            ((TextView) item.findViewById(R.id.ruleTitle)).setText(r.title);
+            ((TextView) item.findViewById(R.id.ruleTitle)).setText(idx + ". " + r.title);
             ((TextView) item.findViewById(R.id.ruleDesc)).setText(r.desc);
             SwitchMaterial sw = item.findViewById(R.id.ruleSwitch);
             sw.setChecked(sp.getBoolean(r.key(), r.defaultOn));
             sw.setOnCheckedChangeListener((b, c) -> {
                 sp.edit().putBoolean(r.key(), c).apply();
                 PrefsBridge.publish(this);
+                refreshStatus();
             });
             box.addView(item);
+            idx++;
         }
     }
 
-    private void enableAllRules() {
+    private void refreshStatus() {
+        int on = 0;
+        for (Rule r : AdRules.all()) if (sp.getBoolean(r.key(), r.defaultOn)) on++;
+        tvStatRules.setText(on + " / " + AdRules.all().size() + " 条规则启用");
+
+        if (sp.getBoolean(ModPrefs.KEY_ALL_APPS, true)) {
+            tvStatApps.setText("全局生效");
+            tvAppCount.setText("已应用到全部应用（自动识别，跳过系统关键进程）");
+        } else {
+            String raw = sp.getString(ModPrefs.KEY_SCOPE, "");
+            int n = countPackages(raw);
+            tvStatApps.setText("指定 " + n + " 个应用");
+            tvAppCount.setText("已指定 " + n + " 个应用生效");
+        }
+        int ex = countPackages(sp.getString(ModPrefs.KEY_EXCLUDE, ""));
+        tvStatFeatures.setText(GlobalRules.featureCount() + " 条特征"
+                + (ex > 0 ? " · 排除 " + ex + " 个" : ""));
+
+        String p = sp.getString(ModPrefs.KEY_PRESET, "balanced");
+        tvPresetNow.setText("当前预设：" + ("simple".equals(p) ? "极简" : "aggressive".equals(p) ? "激进" : "均衡"));
+    }
+
+    private static int countPackages(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return 0;
+        int n = 0;
+        for (String s : raw.split("[\\s,;]+")) if (!s.trim().isEmpty()) n++;
+        return n;
+    }
+
+    private void applyPreset(String mode) {
         SharedPreferences.Editor e = sp.edit();
-        for (Rule r : AdRules.all()) e.putBoolean(r.key(), true);
-        e.putBoolean(ModPrefs.KEY_GLOBAL, true).apply();
+        e.putString(ModPrefs.KEY_PRESET, mode)
+                .putBoolean(ModPrefs.KEY_GLOBAL, true)
+                .putBoolean(ModPrefs.KEY_MASTER, true);
+        for (Rule r : AdRules.all()) {
+            boolean on;
+            if ("simple".equals(mode)) {
+                on = r.id.equals("hide_ad_views") || r.id.equals("filter_ad_text")
+                        || r.id.equals("block_ad_url") || r.id.equals("block_ad_post");
+            } else if ("aggressive".equals(mode)) {
+                on = true;
+            } else {
+                on = r.defaultOn;
+            }
+            e.putBoolean(r.key(), on);
+        }
+        e.apply();
         PrefsBridge.publish(this);
+
         swGlobal.setChecked(true);
-        // 刷新卡片显示
+        swMaster.setChecked(true);
         LinearLayout box = findViewById(R.id.rulesContainer);
         for (int i = 0; i < box.getChildCount(); i++) {
             SwitchMaterial s = box.getChildAt(i).findViewById(R.id.ruleSwitch);
-            if (s != null) s.setChecked(true);
+            if (s != null) {
+                Rule r = AdRules.all().get(i);
+                s.setOnCheckedChangeListener(null);
+                s.setChecked(sp.getBoolean(r.key(), r.defaultOn));
+                s.setOnCheckedChangeListener((b, c) -> {
+                    sp.edit().putBoolean(r.key(), c).apply();
+                    PrefsBridge.publish(this);
+                    refreshStatus();
+                });
+            }
         }
-        Toast.makeText(this, "已开启全部规则，重启目标 App 生效", Toast.LENGTH_SHORT).show();
+        refreshStatus();
+        Toast.makeText(this, "已切换预设，重启目标 App 生效", Toast.LENGTH_SHORT).show();
+    }
+
+    private void exportConfig() {
+        try {
+            JSONObject j = new JSONObject();
+            j.put(ModPrefs.KEY_MASTER, swMaster.isChecked());
+            j.put(ModPrefs.KEY_ALL_APPS, swAllApps.isChecked());
+            j.put(ModPrefs.KEY_GLOBAL, swGlobal.isChecked());
+            j.put(ModPrefs.KEY_DEBUG, swDebug.isChecked());
+            j.put(ModPrefs.KEY_SCOPE, etScope.getText().toString().trim());
+            j.put(ModPrefs.KEY_EXCLUDE, sp.getString(ModPrefs.KEY_EXCLUDE, ""));
+            j.put(ModPrefs.KEY_CUSTOM, etCustom.getText().toString().trim());
+            j.put(ModPrefs.KEY_EXTRA, etExtra.getText().toString().trim());
+            j.put(ModPrefs.KEY_PRESET, sp.getString(ModPrefs.KEY_PRESET, "balanced"));
+            JSONObject rules = new JSONObject();
+            for (Rule r : AdRules.all()) rules.put(r.key(), sp.getBoolean(r.key(), r.defaultOn));
+            j.put("rules", rules);
+
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm != null) {
+                cm.setPrimaryClip(ClipData.newPlainText("adcleaner_config", j.toString()));
+                Toast.makeText(this, "配置已复制，可粘贴保存", Toast.LENGTH_SHORT).show();
+            }
+        } catch (Exception e) {
+            Toast.makeText(this, "导出失败", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void importConfig() {
+        try {
+            ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (cm == null || cm.getPrimaryClip() == null || cm.getPrimaryClip().getItemCount() == 0) {
+                Toast.makeText(this, "剪贴板为空，请先复制配置文本", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            String text = String.valueOf(cm.getPrimaryClip().getItemAt(0).getText());
+            JSONObject j = new JSONObject(text);
+            SharedPreferences.Editor e = sp.edit();
+            e.putBoolean(ModPrefs.KEY_MASTER, j.optBoolean(ModPrefs.KEY_MASTER, true))
+                    .putBoolean(ModPrefs.KEY_ALL_APPS, j.optBoolean(ModPrefs.KEY_ALL_APPS, true))
+                    .putBoolean(ModPrefs.KEY_GLOBAL, j.optBoolean(ModPrefs.KEY_GLOBAL, true))
+                    .putBoolean(ModPrefs.KEY_DEBUG, j.optBoolean(ModPrefs.KEY_DEBUG, false))
+                    .putString(ModPrefs.KEY_SCOPE, j.optString(ModPrefs.KEY_SCOPE, ""))
+                    .putString(ModPrefs.KEY_EXCLUDE, j.optString(ModPrefs.KEY_EXCLUDE, ""))
+                    .putString(ModPrefs.KEY_CUSTOM, j.optString(ModPrefs.KEY_CUSTOM, ""))
+                    .putString(ModPrefs.KEY_EXTRA, j.optString(ModPrefs.KEY_EXTRA, ""))
+                    .putString(ModPrefs.KEY_PRESET, j.optString(ModPrefs.KEY_PRESET, "balanced"));
+            JSONObject rules = j.optJSONObject("rules");
+            if (rules != null) {
+                for (Rule r : AdRules.all()) {
+                    e.putBoolean(r.key(), rules.optBoolean(r.key(), r.defaultOn));
+                }
+            }
+            e.apply();
+            PrefsBridge.publish(this);
+            Toast.makeText(this, "导入成功，正在刷新", Toast.LENGTH_SHORT).show();
+            recreate();
+        } catch (Exception e) {
+            Toast.makeText(this, "配置格式不对，请复制本应用导出的 JSON", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private boolean legacyInstalled() {
+        try {
+            getPackageManager().getPackageInfo(BuildConfig.LEGACY_PACKAGE, 0);
+            return true;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+    }
+
+    private void uninstallLegacy() {
+        try {
+            Intent i = new Intent(Intent.ACTION_DELETE,
+                    Uri.parse("package:" + BuildConfig.LEGACY_PACKAGE));
+            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+            Toast.makeText(this, "卸载旧版后，可在 LSPosed 里删掉旧模块记录", Toast.LENGTH_LONG).show();
+        } catch (Exception e) {
+            Toast.makeText(this, "无法发起卸载，请到系统设置里手动卸载", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void resetRecommended() {
@@ -155,32 +327,21 @@ public class MainActivity extends AppCompatActivity {
                 .putBoolean(ModPrefs.KEY_GLOBAL, true)
                 .putBoolean(ModPrefs.KEY_DEBUG, false)
                 .putString(ModPrefs.KEY_SCOPE, "")
+                .putString(ModPrefs.KEY_EXCLUDE, "")
                 .putString(ModPrefs.KEY_CUSTOM, "")
-                .putString(ModPrefs.KEY_EXTRA, "");
+                .putString(ModPrefs.KEY_EXTRA, "")
+                .putString(ModPrefs.KEY_PRESET, "balanced");
         for (Rule r : AdRules.all()) e.putBoolean(r.key(), r.defaultOn);
         e.apply();
         PrefsBridge.publish(this);
-        Toast.makeText(this, "已恢复推荐设置，重启目标 App 生效", Toast.LENGTH_SHORT).show();
+        Toast.makeText(this, "已恢复推荐设置", Toast.LENGTH_SHORT).show();
         recreate();
     }
 
     private void toggleAdvanced() {
         advancedOpen = !advancedOpen;
         advancedBox.setVisibility(advancedOpen ? View.VISIBLE : View.GONE);
-        btnAdvanced.setText(advancedOpen ? "收起高级设置 ▲" : "高级设置（自定义 / 调试）▼");
-    }
-
-    private void updateAppCount() {
-        if (sp.getBoolean(ModPrefs.KEY_ALL_APPS, true)) {
-            tvAppCount.setText("已应用到全部应用（自动识别，跳过系统关键进程）");
-            return;
-        }
-        String raw = sp.getString(ModPrefs.KEY_SCOPE, "");
-        int n = 0;
-        if (raw != null && !raw.trim().isEmpty()) {
-            for (String s : raw.split("[\\s,;]+")) if (!s.trim().isEmpty()) n++;
-        }
-        tvAppCount.setText("已指定 " + n + " 个应用生效");
+        btnAdvanced.setText(advancedOpen ? "收起高级设置 ▲" : "高级设置（自定义 / 调试 / 备份）▼");
     }
 
     private void copyScope() {
@@ -196,11 +357,12 @@ public class MainActivity extends AppCompatActivity {
     private void openManager() {
         try {
             Intent i = getPackageManager().getLaunchIntentForPackage("org.lsposed.manager");
+            if (i == null) i = getPackageManager().getLaunchIntentForPackage("org.matrix.vector.manager");
             if (i != null) {
                 i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 startActivity(i);
             } else {
-                Toast.makeText(this, "未找到 LSPosed 管理器", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "未找到 LSPosed / Vector 管理器", Toast.LENGTH_SHORT).show();
             }
         } catch (Exception e) {
             Toast.makeText(this, "无法打开管理器", Toast.LENGTH_SHORT).show();
@@ -223,30 +385,79 @@ public class MainActivity extends AppCompatActivity {
 
     private void checkUpdate() {
         tvUpdate.setText("正在检查更新…");
+        pbUpdate.setVisibility(View.GONE);
         btnDownload.setOnClickListener(null);
         btnDownload.setVisibility(View.GONE);
+        latest = null;
         io.execute(() -> {
             final UpdateChecker.Result res = UpdateChecker.check();
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
                 if (res.error != null) {
-                    tvUpdate.setText("检查失败：" + res.error + "，可直接打开仓库查看");
+                    tvUpdate.setText("检查失败：" + res.error + "，可打开仓库查看");
                     return;
                 }
                 if (res.tag == null || res.tag.isEmpty()) {
-                    tvUpdate.setText("仓库暂未发布 Release，当前已是最新源码版本");
+                    tvUpdate.setText("仓库暂未发布 Release");
                     return;
                 }
                 String local = BuildConfig.APP_VERSION;
                 String remote = res.tag.startsWith("v") ? res.tag.substring(1) : res.tag;
                 boolean hasNew = !local.equals(remote);
-                tvUpdate.setText("当前 " + local + "   ·   最新 " + res.tag
-                        + (hasNew ? "   ·   有新版本" : "   ·   已是最新"));
-                if (hasNew) {
+                latest = res;
+                if (!hasNew) {
+                    tvUpdate.setText("当前 v" + local + "   ·   已是最新版本");
+                    return;
+                }
+                if (res.apkUrl == null) {
+                    tvUpdate.setText("最新 " + res.tag + "（该 Release 未附 APK）");
                     btnDownload.setVisibility(View.VISIBLE);
-                    final String target = res.apkUrl != null ? res.apkUrl : res.url;
-                    btnDownload.setText(res.apkUrl != null ? "下载新 APK" : "前往下载");
-                    btnDownload.setOnClickListener(v -> openUrl(target));
+                    btnDownload.setText("打开 Release 页面");
+                    btnDownload.setOnClickListener(v -> openUrl(res.url));
+                    return;
+                }
+                tvUpdate.setText("当前 v" + local + "   ·   最新 " + res.tag + "\n点击右侧按钮在应用内下载并安装");
+                btnDownload.setVisibility(View.VISIBLE);
+                btnDownload.setText("应用内下载并安装");
+                btnDownload.setOnClickListener(v -> startDownload());
+            });
+        });
+    }
+
+    private void startDownload() {
+        if (latest == null || latest.apkUrl == null) return;
+        final String url = latest.apkUrl;
+        final String name = latest.apkName;
+        pbUpdate.setVisibility(View.VISIBLE);
+        pbUpdate.setProgress(0);
+        btnDownload.setEnabled(false);
+        tvUpdate.setText("正在下载 " + (name == null ? "APK" : name) + " …  0%");
+
+        io.execute(() -> {
+            File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+            File f = UpdateChecker.download(url, name, dir,
+                    (pct, done, total) -> runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed()) return;
+                        pbUpdate.setProgress(pct);
+                        tvUpdate.setText("正在下载 …  " + pct + "%  ("
+                                + (done / 1024 / 1024) + " MB)");
+                    }));
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                btnDownload.setEnabled(true);
+                if (f == null) {
+                    pbUpdate.setVisibility(View.GONE);
+                    tvUpdate.setText("应用内下载失败，可改用浏览器下载");
+                    btnDownload.setText("改用浏览器下载");
+                    btnDownload.setOnClickListener(v -> openUrl(url));
+                    return;
+                }
+                tvUpdate.setText("下载完成（" + (f.length() / 1024 / 1024)
+                        + " MB），正在调起系统安装…");
+                if (!ApkInstaller.install(MainActivity.this, f)) {
+                    tvUpdate.setText("无法调起安装器，请手动安装下载目录里的 APK");
+                    btnDownload.setText("改用浏览器下载");
+                    btnDownload.setOnClickListener(v -> openUrl(url));
                 }
             });
         });

@@ -45,8 +45,11 @@ public final class GlobalRules {
             "mbridge", "mintegral", "ironsource", "applovin", "unityads",
             "vungle.com", "inmobi.com", "sigmob", "adcolony", "tapjoy",
             "chartboost", "facebook.com/audience", "an.facebook",
+            "adhub", "adsmogo", "adwo", "youmi", "waps", "guomob", "domob",
+            "unity.cn", "adview.cn", "mobwin", "adsmarter", "mopub",
             "/ad/", "/ads/", "ads.", "ad.", "/api/ad", "getad", "adrequest",
-            "splash_ad", "reward_video", "interstitial"
+            "splash_ad", "reward_video", "interstitial", "/sdk/ad", "adconfig",
+            "adx.", "ssp.", "/bid", "getads", "feedads"
     };
 
     /** 广告位资源 id 名特征（扩展版） */

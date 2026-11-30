@@ -8,7 +8,6 @@ import android.content.pm.ResolveInfo;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
-import android.view.View;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -32,10 +31,14 @@ import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** 选择「让哪些 App 生效」：不用手打包名，直接勾选即可 */
+/** 复用同一个选择器：既可以勾选生效应用，也可以勾选要排除的应用 */
 public class AppPickerActivity extends AppCompatActivity {
 
     public static final String EXTRA_RESULT = "scope_result";
+    public static final String EXTRA_MODE = "picker_mode";
+    public static final String MODE_SCOPE = "scope";
+    public static final String MODE_EXCLUDE = "exclude";
+
     private static final String PREFS = ModPrefs.PREFS_NAME;
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -43,15 +46,30 @@ public class AppPickerActivity extends AppCompatActivity {
     private TextView tvCount;
     private SwitchMaterial swUserOnly;
     private final List<AppInfo> loaded = new ArrayList<>();
+    private String mode = MODE_SCOPE;
+    private String prefKey = ModPrefs.KEY_SCOPE;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_app_picker);
 
+        String m = getIntent().getStringExtra(EXTRA_MODE);
+        if (MODE_EXCLUDE.equals(m)) {
+            mode = MODE_EXCLUDE;
+            prefKey = ModPrefs.KEY_EXCLUDE;
+        }
+
         MaterialToolbar toolbar = findViewById(R.id.pickerToolbar);
         setSupportActionBar(toolbar);
         toolbar.setNavigationOnClickListener(v -> finish());
+        if (MODE_EXCLUDE.equals(mode)) {
+            toolbar.setTitle("排除不生效的应用");
+            toolbar.setSubtitle("被勾选的 App 不会被精简，适合保护银行 / 支付类应用");
+        } else {
+            toolbar.setTitle("选择生效应用");
+            toolbar.setSubtitle("勾选后保存，也可全选 / 反选");
+        }
 
         tvCount = findViewById(R.id.tvPickCount);
         swUserOnly = findViewById(R.id.swUserOnly);
@@ -61,7 +79,7 @@ public class AppPickerActivity extends AppCompatActivity {
         adapter = new AppAdapter();
         rv.setAdapter(adapter);
 
-        Set<String> saved = readSavedScope();
+        final Set<String> saved = readSaved();
         tvCount.setText("正在读取已安装应用…");
 
         io.execute(() -> {
@@ -98,9 +116,8 @@ public class AppPickerActivity extends AppCompatActivity {
         ((MaterialButton) findViewById(R.id.btnPickSave)).setOnClickListener(v -> saveAndFinish());
     }
 
-    private Set<String> readSavedScope() {
-        SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
-        String raw = sp.getString(ModPrefs.KEY_SCOPE, "");
+    private Set<String> readSaved() {
+        String raw = getSharedPreferences(PREFS, MODE_PRIVATE).getString(prefKey, "");
         Set<String> out = new HashSet<>();
         if (raw == null || raw.trim().isEmpty()) return out;
         for (String s : raw.split("[\\s,;]+")) {
@@ -114,7 +131,6 @@ public class AppPickerActivity extends AppCompatActivity {
         PackageManager pm = getPackageManager();
         List<AppInfo> out = new ArrayList<>();
 
-        // 有启动图标的应用 = 用户真正会打开的应用，优先展示
         Set<String> launchable = new HashSet<>();
         try {
             Intent main = new Intent(Intent.ACTION_MAIN, null);
@@ -126,12 +142,11 @@ public class AppPickerActivity extends AppCompatActivity {
         }
 
         try {
-            // 枚举已安装应用；配合 QUERY_ALL_PACKAGES 在 Android 11+ 才能看全
             for (ApplicationInfo ai : pm.getInstalledApplications(0)) {
                 if (ai == null || ai.packageName == null) continue;
                 String pkg = ai.packageName;
                 if (pkg.equals(getPackageName())) continue;
-                if (pkg.equals("org.lsposed.manager") || pkg.equals("android")) continue;
+                if (pkg.equals("android")) continue;
 
                 boolean system = (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
                 boolean isUser = launchable.contains(pkg) || !system;
@@ -171,7 +186,8 @@ public class AppPickerActivity extends AppCompatActivity {
     private void updateCount() {
         int n = 0;
         for (AppInfo a : loaded) if (a.checked) n++;
-        tvCount.setText("已选 " + n + " 个应用  ·  共 " + loaded.size() + " 个可识别");
+        String what = MODE_EXCLUDE.equals(mode) ? "排除" : "已选";
+        tvCount.setText(what + " " + n + " 个应用  ·  共 " + loaded.size() + " 个可识别");
     }
 
     private void saveAndFinish() {
@@ -184,16 +200,19 @@ public class AppPickerActivity extends AppCompatActivity {
                 n++;
             }
         }
-        getSharedPreferences(PREFS, MODE_PRIVATE).edit()
-                .putString(ModPrefs.KEY_SCOPE, sb.toString())
-                .putBoolean(ModPrefs.KEY_ALL_APPS, false)
-                .apply();
+        SharedPreferences.Editor e = getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putString(prefKey, sb.toString());
+        if (MODE_SCOPE.equals(mode)) e.putBoolean(ModPrefs.KEY_ALL_APPS, false);
+        e.apply();
         PrefsBridge.publish(this);
 
         Intent data = new Intent();
         data.putExtra(EXTRA_RESULT, n);
         setResult(RESULT_OK, data);
-        Toast.makeText(this, "已保存 " + n + " 个应用，记得在 LSPosed 里也勾选它们", Toast.LENGTH_LONG).show();
+        String tip = MODE_EXCLUDE.equals(mode)
+                ? "已保护 " + n + " 个应用，不会被精简"
+                : "已保存 " + n + " 个应用，记得在 LSPosed 里也勾选它们";
+        Toast.makeText(this, tip, Toast.LENGTH_LONG).show();
         finish();
     }
 

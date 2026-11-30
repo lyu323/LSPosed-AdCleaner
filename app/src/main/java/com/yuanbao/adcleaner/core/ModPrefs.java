@@ -10,8 +10,7 @@ import java.util.Set;
 import de.robv.android.xposed.XSharedPreferences;
 
 /**
- * 读取模块设置页写入的 SharedPreferences。
- * 注意：这个类只会被 Xposed 侧使用，UI 侧不要实例化它。
+ * 读取模块设置页写入的 SharedPreferences（Hook 侧专用）。
  * 配置的可读性由 core.PrefsBridge 在 UI 侧保存后保证。
  */
 public final class ModPrefs {
@@ -24,11 +23,12 @@ public final class ModPrefs {
     public static final String KEY_EXTRA = "extra_words";
     public static final String KEY_ALL_APPS = "all_apps";
     public static final String KEY_GLOBAL = "global_rules";
+    /** v2.0.0：全局模式下的排除名单 */
+    public static final String KEY_EXCLUDE = "exclude_packages";
+    public static final String KEY_PRESET = "preset_mode";
 
-    /** 作用域里的「全部应用」标记 */
     public static final String ALL_APPS_MARK = "__ALL__";
 
-    /** 全局模式下仍要跳过的系统关键进程，避免误伤 */
     private static final String[] SYSTEM_SKIP = {
             "android", "com.android.systemui", "com.android.phone",
             "com.android.settings", "org.lsposed.manager", "com.android.server"
@@ -45,23 +45,11 @@ public final class ModPrefs {
         xp.reload();
     }
 
-    public boolean masterEnabled() {
-        return xp.getBoolean(KEY_MASTER, true);
-    }
-
-    public boolean debugLog() {
-        return xp.getBoolean(KEY_DEBUG, false);
-    }
-
-    /** 全局内置广告特征库，默认开 */
-    public boolean globalRules() {
-        return xp.getBoolean(KEY_GLOBAL, true);
-    }
-
-    /** 应用到全部应用，默认开（新手零配置） */
-    public boolean allApps() {
-        return xp.getBoolean(KEY_ALL_APPS, true);
-    }
+    public boolean masterEnabled() { return xp.getBoolean(KEY_MASTER, true); }
+    public boolean debugLog() { return xp.getBoolean(KEY_DEBUG, false); }
+    public boolean globalRules() { return xp.getBoolean(KEY_GLOBAL, true); }
+    public boolean allApps() { return xp.getBoolean(KEY_ALL_APPS, true); }
+    public String preset() { return xp.getString(KEY_PRESET, "balanced"); }
 
     public boolean ruleEnabled(Rule r) {
         return xp.getBoolean(r.key(), r.defaultOn);
@@ -72,11 +60,9 @@ public final class ModPrefs {
         return v == null ? "" : v;
     }
 
-    /** 设置页追加的命中词，支持换行 / 逗号 / 分号，// 开头整行注释 */
     public String[] extraWords() {
         String raw = xp.getString(KEY_EXTRA, "");
         if (raw == null || raw.trim().isEmpty()) return new String[0];
-
         List<String> out = new ArrayList<>();
         for (String line : raw.split("[\\r\\n]+")) {
             String s = line.trim();
@@ -89,8 +75,8 @@ public final class ModPrefs {
         return out.toArray(new String[0]);
     }
 
-    public Set<String> scope() {
-        String raw = xp.getString(KEY_SCOPE, "");
+    private Set<String> splitSet(String key) {
+        String raw = xp.getString(key, "");
         Set<String> out = new HashSet<>();
         if (raw == null) return out;
         for (String s : raw.split("[\\s,;]+")) {
@@ -100,8 +86,16 @@ public final class ModPrefs {
         return out;
     }
 
+    public Set<String> scope() { return splitSet(KEY_SCOPE); }
+    public Set<String> excluded() { return splitSet(KEY_EXCLUDE); }
+
     public boolean inScope(String packageName) {
         if (packageName == null) return false;
+        // 排除名单优先级最高，任何模式都生效
+        if (excluded().contains(packageName)) {
+            L.d("已排除: " + packageName);
+            return false;
+        }
         if (allApps()) {
             for (String s : SYSTEM_SKIP) {
                 if (s.equals(packageName)) return false;

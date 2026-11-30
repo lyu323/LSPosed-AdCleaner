@@ -4,84 +4,85 @@
 > 内置全局广告特征库，自动识别，不用手填类名 / 域名 / 包名。
 > 仓库：https://github.com/lyu323/LSPosed-AdCleaner
 
-**v1.0.2**：补齐 KernelSU 模块按钮、全局自动识别、应用勾选，默认零配置。
+**v2.0.0 修复了「装不上」**：新包名 + 固定签名，旧版不用卸载也能直接装。
 
 ---
 
-## ⚠️ 先读：怎么装
+## 🔥 先读：装不上 / 签名不一致怎么办
 
-**LSPosed 模块本质是 APK，直接安装即可，不需要刷任何东西。**
+如果你看到：
 
-| 现象 | 原因 | 解决 |
-| --- | --- | --- |
-| 刷写失败 `specified file not found in archive` | 拿去刷的是源码工程 zip，没有 `META-INF/.../update-binary` | 装 `AdCleaner-v1.0.2.apk`；想刷入就用 `AdCleaner-Magisk-v1.0.2.zip` |
-| 模块页「空空如也」 | 没装 APK（刷 zip 不会装 APK） | 装上 APK；顺手检查顶部筛选标签切回「全部」 |
+```
+安装失败，与已安装 APK 签名不一致
+INSTALL_FAILED_UPDATE_INCOMPATIBLE:
+Existing package com.yuanbao.adcleaner signatures do not match newer version
+```
 
-**三步生效**
-1. 安装 `AdCleaner-v1.0.2.apk`
-2. LSPosed 管理器 → 模块 → 勾选「轻净 · 广告精简」→ **勾选目标 App 作用域**
-3. 强制停止并重新打开目标 App
+或者 vivo 提示「软件包与现有软件包存在冲突 / 开发者签名有异常」——**不是你操作错了，是之前构建的问题**：
 
-> 作用域是**两层**：LSPosed 管理器决定「模块注入到哪些进程」，模块内开关决定「注入后是否放行」。
-> 只开模块里的「应用到全部」不够，管理器里也必须勾选。设置页有「打开 LSPosed 管理器」一键直达。
+之前每次 GitHub Actions 都是全新 runner，AGP 自动生成的 `debug.keystore` 每次都不同，
+导致 v1.0.0 / v1.0.1 / v1.0.2 两两签名不一致，Android 不允许不同签名的同包名应用覆盖安装。
 
----
+**v2.0.0 的修复**
 
-## KernelSU / Magisk 模块按钮（v1.0.2 补齐）
+| 改动 | 效果 |
+| --- | --- |
+| 包名 `com.yuanbao.adcleaner` → `com.yuanbao.adcleaner.pro` | 旧版装着的设备**不用先卸载**，直接装新版，两个包不冲突 |
+| 随仓库分发 `app/debug.keystore`，debug/release 显式指定 | 此后所有版本签名一致，可正常覆盖升级，永不再冲突 |
+| 设置页「一键卸载旧版」 | 装完顺手清理旧包与旧模块记录 |
 
-刷写包现在和 Zygisk Next 一样有两个按钮：
+> 这是**开发用签名**，不是私密凭证，提交到仓库正是为了让 CI 和本地签名一致。
+> ⚠️ 换包名后请在 LSPosed 里**重新勾选模块和作用域**，旧模块记录可删掉。
 
-| 按钮 | 由谁提供 | 作用 |
-| --- | --- | --- |
-| **▶ 动作** | `action.sh` | 检查 / 补装 APK，并直接打开模块设置页 |
-| **<> WebUI** | `webroot/index.html` | 打开自带图文说明页（深浅色自适应，纯静态不联网） |
-
-包内结构由 `scripts/build-magisk.sh` 生成并自检，缺文件会直接报错，不再刷出坏包。
-
----
-
-## 全局功能：自动识别，不用手填
-
-`core/GlobalRules.java` 内置 **150+ 条特征**，默认全部启用：
-
-- **SDK 类名**：穿山甲 / Pangle、优量汇 / GDT、AdMob、百度、快手、Mintegral、IronSource、AppLovin、Unity Ads、Vungle、InMobi、Sigmob、AdColony、Tapjoy、Chartboost、Facebook Audience …
-- **广告域名**：doubleclick、googlesyndication、gdt.qq.com、pangle、bytedance、mbridge、ironsource、applovin、unityads、`/ad/`、`ads.` …
-- **资源 id**：`ad_`、`banner`、`sponsor`、`ad_container`、`splash_ad` …
-- **文案**：中英文广告词（广告 / 推广 / sponsored / install now …）
-- **SDK 方法**：自动拦截已知 SDK 的 `init` / `loadAd` / `initialize` 等入口
-
-全部是「关键词特征 + 界面隐藏 / 请求跳过」，不改任何 APK 文件。
-
-### 10 条可开关规则
-
-隐藏广告位 · 阻止广告位挂载 · 清理广告文案 · 拦截广告请求 · 屏蔽广告弹窗 ·
-跳过开屏插屏 · 拦截广告 SDK 页面 · 精简推荐位 · 隐藏悬浮广告 · 跳过广告 SDK 加载
-
-命中词统一小写并缓存；不存在的类 / 方法自动跳过并写调试日志，不影响其它规则。
+**三步生效**：装 APK → LSPosed 勾选模块 + 目标 App → 重启目标 App。
+作用域是两层，管理器里也必须勾选，模块内「应用到全部」不能代替。
 
 ---
 
-## 应用选择：全部 or 逐个
+## 功能一览（11 条规则）
 
-设置页「让哪些 App 生效」：
+隐藏广告位 · 阻止广告位挂载 · 清理广告文案 · 拦截广告请求 · **拦截 POST 广告请求** ·
+屏蔽广告弹窗 · 跳过开屏插屏 · 拦截广告 SDK 页面 · 精简推荐位 · 隐藏悬浮广告 · 跳过广告 SDK 加载
 
-- **应用到全部应用**（默认开）：自动识别，跳过 `android` / systemui / phone 等系统关键进程
-- **逐个选择应用**：自动列出已安装应用，支持搜索、全选、清空、反选、只看用户应用
-- **复制包名清单**：把选中的包名复制到剪贴板
-- **恢复推荐设置**：一键回到零配置状态
-- **一键开启全部规则**：不用逐条点
-
-> Android 11+ 通过 `QUERY_ALL_PACKAGES` 列全应用；这是侧载模块，不受应用商店权限政策影响。
+- **内置 160+ 条广告特征**：穿山甲 / Pangle、优量汇 / GDT、AdMob、百度、快手、Mintegral、IronSource、AppLovin、Unity、Vungle、InMobi、Sigmob、AdColony、Tapjoy、Chartboost、Facebook Audience、AdHub、果盟、有米、多盟、AdView、MoPub、ADX / SSP 等 SDK 类名、域名、资源 id、中英文文案
+- 全部是「关键词特征 + 界面隐藏 / 请求跳过」，不改任何 APK 文件
+- 不存在的类 / 方法自动跳过并写调试日志，不影响其它规则
 
 ---
 
-## 避免小白不会用
+## 应用内更新（不跳浏览器）
 
-- 顶部三步引导卡，写明「装 APK → LSPosed 勾选 → 重启」
-- 默认开启全局模式 + 内置特征库，**装好不用填任何东西**
-- 作用域输入框不再是 `com.example.targetapp` 占位符，由应用选择器生成
+设置页「应用内更新」：
+
+1. 请求 `releases/latest`，与 `APP_VERSION` 比对
+2. 有新版本时点「应用内下载并安装」→ 应用内下载 APK，**实时进度条**（百分比 + MB）
+3. 下载到应用私有目录，通过 `FileProvider` 交给系统安装器，全程不离开模块 App
+4. 下载失败自动回退到浏览器，并把失败原因写在界面上
+
+声明了 `REQUEST_INSTALL_PACKAGES`；部分国产 ROM 仍会弹自己的安装确认框，属正常。
+
+---
+
+## 给小白的零配置设计
+
+- 顶部三步引导卡 + 状态三格（规则启用数 / 生效范围 / 识别特征数）
+- 默认「应用到全部应用」+「全局特征库」，装好不用填任何东西
+- **一键预设**：极简（基础 4 条）/ 均衡（推荐默认）/ 激进（全开）
+- **排除名单**：全局生效时也能勾选不生效的 App，保护银行 / 支付类
+- **配置备份**：全部设置 + 规则开关导出 JSON 到剪贴板，换机粘贴导入
+- 应用选择器支持搜索、全选、清空、反选、只看用户应用
 - 自定义拦截 / 命中词扩展 / 作用域原文 / 调试日志收进「高级设置」，默认折叠
-- 移除写死的 `xposedscope`，推荐作用域不再误导
+
+---
+
+## KernelSU / Magisk 按钮
+
+| 按钮 | 文件 | 作用 |
+| --- | --- | --- |
+| **▶ 动作** | `magisk/action.sh` | 检查 / 补装 APK、打开设置页、提示清理旧版 |
+| **<> WebUI** | `magisk/webroot/index.html` | 图文说明页，深浅色自适应，纯静态不联网 |
+
+`scripts/build-magisk.sh` 会自检必需文件，缺了直接报错，不再刷出坏包。
 
 ---
 
@@ -89,12 +90,12 @@
 
 | 文件 | 用途 |
 | --- | --- |
-| `AdCleaner-v1.0.2.apk` | **主交付**：直接安装 |
-| `AdCleaner-Magisk-v1.0.2.zip` | 可选：KSU / Magisk 本地刷入，带 ▶ / <> 按钮 |
-| `LSPosed-AdCleaner-v1.0.2-source.zip` | 完整 Android Studio 源码 |
-| v1.0.1 / v1.0.0 的 tag、Release、源码包 | **全部保留** |
+| `AdCleaner-v2.0.0.apk` | **主交付**：直接安装 |
+| `AdCleaner-Magisk-v2.0.0.zip` | 可选：KSU / Magisk 本地刷入 |
+| `LSPosed-AdCleaner-v2.0.0-source.zip` | 完整源码工程 |
+| v1.0.2 / v1.0.1 / v1.0.0 的 tag、Release、附件 | **全部保留** |
 
-版本策略：一个版本一个独立 tag 与 Release，旧版不覆盖、不删除。
+一个版本一个独立 tag 与 Release，旧版不覆盖、不删除。
 
 ---
 
@@ -102,58 +103,48 @@
 
 ```
 LSPosed-AdCleaner/
-├── app/src/main/java/com/yuanbao/adcleaner/
-│   ├── HookMain.java                 # 入口
-│   ├── core/
-│   │   ├── GlobalRules.java          # ★ 内置全局特征库
-│   │   ├── AdRules.java              # ★ 规则表
-│   │   ├── RuleEngine.java           # ★ 引擎
-│   │   ├── ModPrefs.java             # 配置读取
-│   │   ├── PrefsBridge.java          # 配置可读性修复
-│   │   ├── Rule.java / L.java
-│   │   └── …
-│   └── ui/
-│       ├── MainActivity.java         # 设置页
-│       ├── AppPickerActivity.java    # ★ 应用选择器
-│       ├── AppAdapter.java / AppInfo.java
-│       └── UpdateChecker.java
-├── magisk/
-│   ├── META-INF/com/google/android/update-binary
-│   ├── module.prop / customize.sh
-│   ├── action.sh                     # ★ ▶ 动作按钮
-│   └── webroot/index.html            # ★ <> WebUI
+├── app/
+│   ├── build.gradle               # 固定签名 + applicationId com.yuanbao.adcleaner.pro
+│   ├── debug.keystore             # ★ 随仓库分发的开发签名
+│   └── src/main/
+│       ├── AndroidManifest.xml    # FileProvider / REQUEST_INSTALL_PACKAGES / QUERY_ALL_PACKAGES
+│       ├── res/xml/file_paths.xml
+│       └── java/com/yuanbao/adcleaner/
+│           ├── HookMain.java
+│           ├── core/  GlobalRules / AdRules / RuleEngine / ModPrefs / PrefsBridge …
+│           └── ui/    MainActivity / AppPickerActivity / UpdateChecker / ApkInstaller …
+├── magisk/                        # update-binary / customize.sh / action.sh / webroot
 ├── scripts/build-magisk.sh
-├── .github/workflows/build.yml       # 推代码构建；打 v* tag 自动发 Release 附 APK
+├── .github/workflows/build.yml    # 推代码构建；打 v* tag 自动发 Release 并镜像 APK
 ├── CHANGELOG.md / LICENSE / README.md
 ```
 
 ---
 
-## 编译与构建
+## 编译
 
-环境：Android Studio（Koala 及以上）或 JDK 17 + Android SDK 34。
+环境：JDK 17 + Android SDK 34。
 
 ```bash
 ./gradlew assembleDebug
-./scripts/build-magisk.sh AdCleaner-v1.0.2.apk
+./scripts/build-magisk.sh AdCleaner-v2.0.0.apk
 ```
 
-- 推送 `main`：Actions 自动构建 APK
-- 打 `v*` tag：自动创建 Release 并附上 APK，模块内「检查更新」直接下载
+- 推 `main`：Actions 自动构建
+- 打 `v*` tag：自动创建 Release、附 APK、镜像到 `downloads` 分支
 - 若 `de.robv.android.xposed:api:82` 拉不下来：把 `api-82.jar` 放 `app/libs/`，切换 `build.gradle` 里的 `compileOnly` 注释
 
 ---
 
 ## 常见问题
 
-**Q：设置了没效果？**
-LSPosed 里模块启用 + 目标 App 勾选；设置页点「打开 LSPosed 管理器」核对；打开调试日志看 `生效 -> 包名`；改完重启目标 App。
+**Q：装不上 / 签名不一致？** → 直接装 v2.0.0，不用卸载旧版；装完可在设置页一键卸载旧版。
 
-**Q：界面被误伤？**
-关掉对应规则，或点「恢复推荐设置」。「屏蔽广告弹窗」「精简推荐位」默认关就是为了防误伤。
+**Q：装了新版但没效果？** → 包名变了，LSPosed 里要重新勾选模块 + 目标 App；重启目标 App。
 
-**Q：`Hook 跳过 xxx` 很多？**
-正常。规则是通用匹配，目标 App 里不存在的类会被跳过。
+**Q：界面被误伤？** → 切「极简」预设或关掉对应规则；「屏蔽广告弹窗」「精简推荐位」默认关就是为了防误伤。
+
+**Q：应用内下载没反应？** → 检查网络；失败会自动出现「改用浏览器下载」按钮。
 
 ---
 
