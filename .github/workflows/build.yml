@@ -30,7 +30,23 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build debug APK
-        run: ./gradlew assembleDebug --stacktrace
+        run: |
+          set -o pipefail
+          ./gradlew assembleDebug --stacktrace 2>&1 | tee build.log
+
+      - name: Upload build log on failure
+        if: failure()
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          cp build.log /tmp/build.log
+          git checkout --orphan logs-tmp
+          git rm -rf . >/dev/null 2>&1 || true
+          mkdir -p logs
+          cp /tmp/build.log logs/build.log
+          git add logs/build.log
+          git commit -m "logs: build failure [skip ci]"
+          git push -f origin logs-tmp:logs
 
       - name: Rename APK
         run: |
@@ -47,7 +63,6 @@ jobs:
           name: adcleaner-apk
           path: out/*.apk
 
-      # 打 tag 时自动创建 Release 并附上 APK，模块内「检查更新」可直接下载
       - name: Publish Release with APK
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
@@ -58,7 +73,6 @@ jobs:
           draft: false
           prerelease: false
 
-      # 同时把 APK 镜像到 downloads 分支，便于通过 Git Blob API 取回二进制
       - name: Mirror APK to downloads branch
         if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
         run: |

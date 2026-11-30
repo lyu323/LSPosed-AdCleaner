@@ -12,7 +12,7 @@
         android:layout_height="wrap_content"
         android:background="@drawable/bg_header"
         android:minHeight="?attr/actionBarSize"
-        app:navigationIcon="?attr/homeAsUpIndicator"
+        app:navigationIcon="@drawable/ic_back"
         app:subtitle="勾选后保存，也可全选 / 反选"
         app:subtitleTextColor="#CCFFFFFF"
         app:title="选择生效应用"
