@@ -5,8 +5,11 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.content.pm.Signature;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.view.LayoutInflater;
@@ -35,19 +38,20 @@ import com.yuanbao.adcleaner.core.Rule;
 import org.json.JSONObject;
 
 import java.io.File;
+import java.security.MessageDigest;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** v2.0.0：零配置 + 应用内更新 + 预设/排除/备份，高级项折叠 */
+/** v2.1.0：安全模式 / 分类作用域 / 诊断 / 应用内更新 */
 public class MainActivity extends AppCompatActivity {
 
     private static final String PREFS = ModPrefs.PREFS_NAME;
 
     private SharedPreferences sp;
-    private SwitchMaterial swMaster, swAllApps, swGlobal, swDebug;
+    private SwitchMaterial swMaster, swAllApps, swGlobal, swDebug, swSafe;
     private EditText etScope, etCustom, etExtra;
     private TextView tvVersion, tvUpdate, tvAppCount, tvFeatureCount;
-    private TextView tvStatRules, tvStatApps, tvStatFeatures, tvPresetNow;
+    private TextView tvStatRules, tvStatApps, tvStatFeatures, tvPresetNow, tvCategoryNow, tvDiagnose;
     private MaterialButton btnDownload, btnAdvanced, btnUninstallLegacy;
     private ProgressBar pbUpdate;
     private View advancedBox;
@@ -67,13 +71,13 @@ public class MainActivity extends AppCompatActivity {
         setContentView(R.layout.activity_main);
         sp = getSharedPreferences(PREFS, MODE_PRIVATE);
 
-        MaterialToolbar toolbar = findViewById(R.id.toolbar);
-        setSupportActionBar(toolbar);
+        setSupportActionBar((MaterialToolbar) findViewById(R.id.toolbar));
 
         swMaster = findViewById(R.id.swMaster);
         swAllApps = findViewById(R.id.swAllApps);
         swGlobal = findViewById(R.id.swGlobal);
         swDebug = findViewById(R.id.swDebug);
+        swSafe = findViewById(R.id.swSafe);
         etScope = findViewById(R.id.etScope);
         etCustom = findViewById(R.id.etCustom);
         etExtra = findViewById(R.id.etExtraWords);
@@ -85,6 +89,8 @@ public class MainActivity extends AppCompatActivity {
         tvStatApps = findViewById(R.id.tvStatApps);
         tvStatFeatures = findViewById(R.id.tvStatFeatures);
         tvPresetNow = findViewById(R.id.tvPresetNow);
+        tvCategoryNow = findViewById(R.id.tvCategoryNow);
+        tvDiagnose = findViewById(R.id.tvDiagnose);
         btnDownload = findViewById(R.id.btnDownload);
         btnAdvanced = findViewById(R.id.btnAdvanced);
         btnUninstallLegacy = findViewById(R.id.btnUninstallLegacy);
@@ -95,30 +101,28 @@ public class MainActivity extends AppCompatActivity {
         swAllApps.setChecked(sp.getBoolean(ModPrefs.KEY_ALL_APPS, true));
         swGlobal.setChecked(sp.getBoolean(ModPrefs.KEY_GLOBAL, true));
         swDebug.setChecked(sp.getBoolean(ModPrefs.KEY_DEBUG, false));
+        swSafe.setChecked(sp.getBoolean(ModPrefs.KEY_SAFE, true));
         swMaster.setOnCheckedChangeListener((b, c) -> save(false));
         swAllApps.setOnCheckedChangeListener((b, c) -> { save(false); refreshStatus(); });
         swGlobal.setOnCheckedChangeListener((b, c) -> save(false));
         swDebug.setOnCheckedChangeListener((b, c) -> save(false));
+        swSafe.setOnCheckedChangeListener((b, c) -> { save(false); refreshStatus(); });
 
         etScope.setText(sp.getString(ModPrefs.KEY_SCOPE, ""));
         etCustom.setText(sp.getString(ModPrefs.KEY_CUSTOM, ""));
         etExtra.setText(sp.getString(ModPrefs.KEY_EXTRA, ""));
 
-        tvVersion.setText("v" + BuildConfig.APP_VERSION + "  ·  独立签名版");
+        tvVersion.setText("v" + BuildConfig.APP_VERSION + "  ·  独立签名 / 安全模式版");
         tvFeatureCount.setText("内置 " + GlobalRules.featureCount()
                 + " 条广告特征（SDK / 域名 / 资源 id / 文案），自动识别，无需手填");
         tvUpdate.setText("点「检查更新」，新版本会直接在应用内下载并安装");
         refreshStatus();
-
         buildRuleCards();
 
-        // 旧版残留：新包名可直接安装，这里给一键清理入口
         if (legacyInstalled()) {
             btnUninstallLegacy.setVisibility(View.VISIBLE);
             btnUninstallLegacy.setOnClickListener(v -> uninstallLegacy());
-        } else {
-            btnUninstallLegacy.setVisibility(View.GONE);
-        }
+        } else btnUninstallLegacy.setVisibility(View.GONE);
 
         findViewById(R.id.btnPickApps).setOnClickListener(v -> openPicker(AppPickerActivity.MODE_SCOPE));
         findViewById(R.id.btnPickExclude).setOnClickListener(v -> openPicker(AppPickerActivity.MODE_EXCLUDE));
@@ -129,8 +133,18 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.btnPresetSimple).setOnClickListener(v -> applyPreset("simple"));
         findViewById(R.id.btnPresetBalanced).setOnClickListener(v -> applyPreset("balanced"));
         findViewById(R.id.btnPresetAggressive).setOnClickListener(v -> applyPreset("aggressive"));
+
+        // 分类作用域快捷
+        findViewById(R.id.btnCatAll).setOnClickListener(v -> setCategories(""));
+        findViewById(R.id.btnCatUser).setOnClickListener(v -> setCategories(ModPrefs.CAT_USER));
+        findViewById(R.id.btnCatGame).setOnClickListener(v -> setCategories(ModPrefs.CAT_GAME));
+        findViewById(R.id.btnCatUserGame).setOnClickListener(v ->
+                setCategories(ModPrefs.CAT_USER + "," + ModPrefs.CAT_GAME));
+        findViewById(R.id.btnCatPick).setOnClickListener(v -> openPicker(AppPickerActivity.MODE_SCOPE));
+
         findViewById(R.id.btnExportCfg).setOnClickListener(v -> exportConfig());
         findViewById(R.id.btnImportCfg).setOnClickListener(v -> importConfig());
+        findViewById(R.id.btnCopyDiagnose).setOnClickListener(v -> copyDiagnose());
         btnAdvanced.setOnClickListener(v -> toggleAdvanced());
         findViewById(R.id.btnSave).setOnClickListener(v -> save(true));
         findViewById(R.id.btnCheckUpdate).setOnClickListener(v -> checkUpdate());
@@ -148,6 +162,15 @@ public class MainActivity extends AppCompatActivity {
         Intent i = new Intent(this, AppPickerActivity.class);
         i.putExtra(AppPickerActivity.EXTRA_MODE, mode);
         picker.launch(i);
+    }
+
+    private void setCategories(String cats) {
+        sp.edit().putString(ModPrefs.KEY_CATEGORIES, cats)
+                .putBoolean(ModPrefs.KEY_ALL_APPS, true).apply();
+        PrefsBridge.publish(this);
+        swAllApps.setChecked(true);
+        refreshStatus();
+        Toast.makeText(this, cats.isEmpty() ? "已切换为全部应用" : "已按分类自动生效", Toast.LENGTH_SHORT).show();
     }
 
     private void buildRuleCards() {
@@ -175,21 +198,37 @@ public class MainActivity extends AppCompatActivity {
         for (Rule r : AdRules.all()) if (sp.getBoolean(r.key(), r.defaultOn)) on++;
         tvStatRules.setText(on + " / " + AdRules.all().size() + " 条规则启用");
 
+        String cats = sp.getString(ModPrefs.KEY_CATEGORIES, "");
         if (sp.getBoolean(ModPrefs.KEY_ALL_APPS, true)) {
-            tvStatApps.setText("全局生效");
-            tvAppCount.setText("已应用到全部应用（自动识别，跳过系统关键进程）");
+            tvStatApps.setText(cats.isEmpty() ? "全局生效" : "按分类生效");
+            tvAppCount.setText(cats.isEmpty()
+                    ? "已应用到全部应用（自动识别，跳过系统关键进程）"
+                    : "当前分类：" + catText(cats) + "，自动识别新装应用");
         } else {
-            String raw = sp.getString(ModPrefs.KEY_SCOPE, "");
-            int n = countPackages(raw);
+            int n = countPackages(sp.getString(ModPrefs.KEY_SCOPE, ""));
             tvStatApps.setText("指定 " + n + " 个应用");
             tvAppCount.setText("已指定 " + n + " 个应用生效");
         }
+        tvCategoryNow.setText("当前：" + (cats.isEmpty() ? "不分类（全部）" : catText(cats)));
+
         int ex = countPackages(sp.getString(ModPrefs.KEY_EXCLUDE, ""));
         tvStatFeatures.setText(GlobalRules.featureCount() + " 条特征"
                 + (ex > 0 ? " · 排除 " + ex + " 个" : ""));
 
         String p = sp.getString(ModPrefs.KEY_PRESET, "balanced");
-        tvPresetNow.setText("当前预设：" + ("simple".equals(p) ? "极简" : "aggressive".equals(p) ? "激进" : "均衡"));
+        boolean safe = sp.getBoolean(ModPrefs.KEY_SAFE, true);
+        tvPresetNow.setText("当前预设：" + ("simple".equals(p) ? "极简" : "aggressive".equals(p) ? "激进" : "均衡")
+                + "  ·  " + (safe ? "安全模式（防闪退）" : "完全模式（强拦截）"));
+
+        tvDiagnose.setText(diagnoseText());
+    }
+
+    private String catText(String cats) {
+        StringBuilder sb = new StringBuilder();
+        if (cats.contains(ModPrefs.CAT_USER)) sb.append("用户 ");
+        if (cats.contains(ModPrefs.CAT_GAME)) sb.append("游戏 ");
+        if (cats.contains(ModPrefs.CAT_SYSTEM)) sb.append("系统 ");
+        return sb.toString().trim();
     }
 
     private static int countPackages(String raw) {
@@ -203,12 +242,12 @@ public class MainActivity extends AppCompatActivity {
         SharedPreferences.Editor e = sp.edit();
         e.putString(ModPrefs.KEY_PRESET, mode)
                 .putBoolean(ModPrefs.KEY_GLOBAL, true)
-                .putBoolean(ModPrefs.KEY_MASTER, true);
+                .putBoolean(ModPrefs.KEY_MASTER, true)
+                .putBoolean(ModPrefs.KEY_SAFE, !"aggressive".equals(mode));
         for (Rule r : AdRules.all()) {
             boolean on;
             if ("simple".equals(mode)) {
-                on = r.id.equals("hide_ad_views") || r.id.equals("filter_ad_text")
-                        || r.id.equals("block_ad_url") || r.id.equals("block_ad_post");
+                on = r.id.equals("hide_ad_views") || r.id.equals("filter_ad_text");
             } else if ("aggressive".equals(mode)) {
                 on = true;
             } else {
@@ -221,22 +260,82 @@ public class MainActivity extends AppCompatActivity {
 
         swGlobal.setChecked(true);
         swMaster.setChecked(true);
+        swSafe.setChecked(!"aggressive".equals(mode));
         LinearLayout box = findViewById(R.id.rulesContainer);
         for (int i = 0; i < box.getChildCount(); i++) {
             SwitchMaterial s = box.getChildAt(i).findViewById(R.id.ruleSwitch);
-            if (s != null) {
-                Rule r = AdRules.all().get(i);
-                s.setOnCheckedChangeListener(null);
-                s.setChecked(sp.getBoolean(r.key(), r.defaultOn));
-                s.setOnCheckedChangeListener((b, c) -> {
-                    sp.edit().putBoolean(r.key(), c).apply();
-                    PrefsBridge.publish(this);
-                    refreshStatus();
-                });
-            }
+            if (s == null) continue;
+            Rule r = AdRules.all().get(i);
+            s.setOnCheckedChangeListener(null);
+            s.setChecked(sp.getBoolean(r.key(), r.defaultOn));
+            s.setOnCheckedChangeListener((b, c) -> {
+                sp.edit().putBoolean(r.key(), c).apply();
+                PrefsBridge.publish(this);
+                refreshStatus();
+            });
         }
         refreshStatus();
         Toast.makeText(this, "已切换预设，重启目标 App 生效", Toast.LENGTH_SHORT).show();
+    }
+
+    private String diagnoseText() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("模块：").append(BuildConfig.MODULE_PACKAGE).append('\n');
+        sb.append("版本：v").append(BuildConfig.APP_VERSION).append(" (")
+                .append(getVersionCode()).append(")\n");
+        sb.append("签名：").append(signatureSha256()).append('\n');
+        sb.append("系统：Android ").append(Build.VERSION.RELEASE)
+                .append(" / API ").append(Build.VERSION.SDK_INT)
+                .append(" / ").append(Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "-")
+                .append('\n');
+        sb.append("设备：").append(Build.MODEL).append('\n');
+        sb.append("LSPosed 管理器：").append(hasPackage("org.lsposed.manager") ? "已安装" : "未检测到").append('\n');
+        sb.append("安全模式：").append(sp.getBoolean(ModPrefs.KEY_SAFE, true) ? "开" : "关").append('\n');
+        sb.append("全局库：").append(sp.getBoolean(ModPrefs.KEY_GLOBAL, true) ? "开" : "关");
+        return sb.toString();
+    }
+
+    private int getVersionCode() {
+        try { return getPackageManager().getPackageInfo(getPackageName(), 0).versionCode; }
+        catch (Exception e) { return -1; }
+    }
+
+    private String signatureSha256() {
+        try {
+            PackageInfo pi;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                pi = getPackageManager().getPackageInfo(getPackageName(),
+                        PackageManager.GET_SIGNING_CERTIFICATES);
+                Signature[] sigs = pi.signingInfo.getApkContentsSigners();
+                if (sigs != null && sigs.length > 0) return sha(sigs[0].toByteArray());
+            } else {
+                pi = getPackageManager().getPackageInfo(getPackageName(), PackageManager.GET_SIGNATURES);
+                if (pi.signatures != null && pi.signatures.length > 0) return sha(pi.signatures[0].toByteArray());
+            }
+        } catch (Throwable ignored) { }
+        return "读取失败";
+    }
+
+    private static String sha(byte[] b) {
+        try {
+            byte[] h = MessageDigest.getInstance("SHA-256").digest(b);
+            StringBuilder s = new StringBuilder();
+            for (int i = 0; i < Math.min(h.length, 8); i++) s.append(String.format("%02X", h[i]));
+            return s.toString() + "…";
+        } catch (Exception e) { return "计算失败"; }
+    }
+
+    private boolean hasPackage(String pkg) {
+        try { getPackageManager().getPackageInfo(pkg, 0); return true; }
+        catch (Exception e) { return false; }
+    }
+
+    private void copyDiagnose() {
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText("adcleaner_diagnose", diagnoseText()));
+            Toast.makeText(this, "诊断信息已复制", Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void exportConfig() {
@@ -246,31 +345,29 @@ public class MainActivity extends AppCompatActivity {
             j.put(ModPrefs.KEY_ALL_APPS, swAllApps.isChecked());
             j.put(ModPrefs.KEY_GLOBAL, swGlobal.isChecked());
             j.put(ModPrefs.KEY_DEBUG, swDebug.isChecked());
+            j.put(ModPrefs.KEY_SAFE, swSafe.isChecked());
             j.put(ModPrefs.KEY_SCOPE, etScope.getText().toString().trim());
             j.put(ModPrefs.KEY_EXCLUDE, sp.getString(ModPrefs.KEY_EXCLUDE, ""));
+            j.put(ModPrefs.KEY_CATEGORIES, sp.getString(ModPrefs.KEY_CATEGORIES, ""));
             j.put(ModPrefs.KEY_CUSTOM, etCustom.getText().toString().trim());
             j.put(ModPrefs.KEY_EXTRA, etExtra.getText().toString().trim());
             j.put(ModPrefs.KEY_PRESET, sp.getString(ModPrefs.KEY_PRESET, "balanced"));
             JSONObject rules = new JSONObject();
             for (Rule r : AdRules.all()) rules.put(r.key(), sp.getBoolean(r.key(), r.defaultOn));
             j.put("rules", rules);
-
             ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm != null) {
                 cm.setPrimaryClip(ClipData.newPlainText("adcleaner_config", j.toString()));
-                Toast.makeText(this, "配置已复制，可粘贴保存", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "配置已复制", Toast.LENGTH_SHORT).show();
             }
-        } catch (Exception e) {
-            Toast.makeText(this, "导出失败", Toast.LENGTH_SHORT).show();
-        }
+        } catch (Exception e) { Toast.makeText(this, "导出失败", Toast.LENGTH_SHORT).show(); }
     }
 
     private void importConfig() {
         try {
             ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm == null || cm.getPrimaryClip() == null || cm.getPrimaryClip().getItemCount() == 0) {
-                Toast.makeText(this, "剪贴板为空，请先复制配置文本", Toast.LENGTH_SHORT).show();
-                return;
+                Toast.makeText(this, "剪贴板为空", Toast.LENGTH_SHORT).show(); return;
             }
             String text = String.valueOf(cm.getPrimaryClip().getItemAt(0).getText());
             JSONObject j = new JSONObject(text);
@@ -279,45 +376,32 @@ public class MainActivity extends AppCompatActivity {
                     .putBoolean(ModPrefs.KEY_ALL_APPS, j.optBoolean(ModPrefs.KEY_ALL_APPS, true))
                     .putBoolean(ModPrefs.KEY_GLOBAL, j.optBoolean(ModPrefs.KEY_GLOBAL, true))
                     .putBoolean(ModPrefs.KEY_DEBUG, j.optBoolean(ModPrefs.KEY_DEBUG, false))
+                    .putBoolean(ModPrefs.KEY_SAFE, j.optBoolean(ModPrefs.KEY_SAFE, true))
                     .putString(ModPrefs.KEY_SCOPE, j.optString(ModPrefs.KEY_SCOPE, ""))
                     .putString(ModPrefs.KEY_EXCLUDE, j.optString(ModPrefs.KEY_EXCLUDE, ""))
+                    .putString(ModPrefs.KEY_CATEGORIES, j.optString(ModPrefs.KEY_CATEGORIES, ""))
                     .putString(ModPrefs.KEY_CUSTOM, j.optString(ModPrefs.KEY_CUSTOM, ""))
                     .putString(ModPrefs.KEY_EXTRA, j.optString(ModPrefs.KEY_EXTRA, ""))
                     .putString(ModPrefs.KEY_PRESET, j.optString(ModPrefs.KEY_PRESET, "balanced"));
             JSONObject rules = j.optJSONObject("rules");
-            if (rules != null) {
-                for (Rule r : AdRules.all()) {
-                    e.putBoolean(r.key(), rules.optBoolean(r.key(), r.defaultOn));
-                }
-            }
+            if (rules != null) for (Rule r : AdRules.all()) e.putBoolean(r.key(), rules.optBoolean(r.key(), r.defaultOn));
             e.apply();
             PrefsBridge.publish(this);
-            Toast.makeText(this, "导入成功，正在刷新", Toast.LENGTH_SHORT).show();
+            Toast.makeText(this, "导入成功", Toast.LENGTH_SHORT).show();
             recreate();
-        } catch (Exception e) {
-            Toast.makeText(this, "配置格式不对，请复制本应用导出的 JSON", Toast.LENGTH_SHORT).show();
-        }
+        } catch (Exception e) { Toast.makeText(this, "配置格式不对", Toast.LENGTH_SHORT).show(); }
     }
 
     private boolean legacyInstalled() {
-        try {
-            getPackageManager().getPackageInfo(BuildConfig.LEGACY_PACKAGE, 0);
-            return true;
-        } catch (PackageManager.NameNotFoundException e) {
-            return false;
-        }
+        return hasPackage(BuildConfig.LEGACY_PACKAGE);
     }
 
     private void uninstallLegacy() {
         try {
-            Intent i = new Intent(Intent.ACTION_DELETE,
-                    Uri.parse("package:" + BuildConfig.LEGACY_PACKAGE));
+            Intent i = new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + BuildConfig.LEGACY_PACKAGE));
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
-            Toast.makeText(this, "卸载旧版后，可在 LSPosed 里删掉旧模块记录", Toast.LENGTH_LONG).show();
-        } catch (Exception e) {
-            Toast.makeText(this, "无法发起卸载，请到系统设置里手动卸载", Toast.LENGTH_SHORT).show();
-        }
+        } catch (Exception e) { Toast.makeText(this, "请到系统设置里手动卸载旧版", Toast.LENGTH_SHORT).show(); }
     }
 
     private void resetRecommended() {
@@ -326,8 +410,10 @@ public class MainActivity extends AppCompatActivity {
                 .putBoolean(ModPrefs.KEY_ALL_APPS, true)
                 .putBoolean(ModPrefs.KEY_GLOBAL, true)
                 .putBoolean(ModPrefs.KEY_DEBUG, false)
+                .putBoolean(ModPrefs.KEY_SAFE, true)
                 .putString(ModPrefs.KEY_SCOPE, "")
                 .putString(ModPrefs.KEY_EXCLUDE, "")
+                .putString(ModPrefs.KEY_CATEGORIES, "")
                 .putString(ModPrefs.KEY_CUSTOM, "")
                 .putString(ModPrefs.KEY_EXTRA, "")
                 .putString(ModPrefs.KEY_PRESET, "balanced");
@@ -341,7 +427,7 @@ public class MainActivity extends AppCompatActivity {
     private void toggleAdvanced() {
         advancedOpen = !advancedOpen;
         advancedBox.setVisibility(advancedOpen ? View.VISIBLE : View.GONE);
-        btnAdvanced.setText(advancedOpen ? "收起高级设置 ▲" : "高级设置（自定义 / 调试 / 备份）▼");
+        btnAdvanced.setText(advancedOpen ? "收起高级设置 ▲" : "高级设置（自定义 / 调试）▼");
     }
 
     private void copyScope() {
@@ -358,15 +444,10 @@ public class MainActivity extends AppCompatActivity {
         try {
             Intent i = getPackageManager().getLaunchIntentForPackage("org.lsposed.manager");
             if (i == null) i = getPackageManager().getLaunchIntentForPackage("org.matrix.vector.manager");
-            if (i != null) {
-                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                startActivity(i);
-            } else {
-                Toast.makeText(this, "未找到 LSPosed / Vector 管理器", Toast.LENGTH_SHORT).show();
-            }
-        } catch (Exception e) {
-            Toast.makeText(this, "无法打开管理器", Toast.LENGTH_SHORT).show();
-        }
+            if (i == null) i = getPackageManager().getLaunchIntentForPackage("com.lyu323.lightclean.manager");
+            if (i != null) { i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK); startActivity(i); }
+            else Toast.makeText(this, "未找到 LSPosed / Vector 管理器", Toast.LENGTH_SHORT).show();
+        } catch (Exception e) { Toast.makeText(this, "无法打开管理器", Toast.LENGTH_SHORT).show(); }
     }
 
     private void save(boolean showToast) {
@@ -375,6 +456,7 @@ public class MainActivity extends AppCompatActivity {
                 .putBoolean(ModPrefs.KEY_ALL_APPS, swAllApps.isChecked())
                 .putBoolean(ModPrefs.KEY_GLOBAL, swGlobal.isChecked())
                 .putBoolean(ModPrefs.KEY_DEBUG, swDebug.isChecked())
+                .putBoolean(ModPrefs.KEY_SAFE, swSafe.isChecked())
                 .putString(ModPrefs.KEY_SCOPE, etScope.getText().toString().trim())
                 .putString(ModPrefs.KEY_CUSTOM, etCustom.getText().toString().trim())
                 .putString(ModPrefs.KEY_EXTRA, etExtra.getText().toString().trim())
@@ -393,22 +475,13 @@ public class MainActivity extends AppCompatActivity {
             final UpdateChecker.Result res = UpdateChecker.check();
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
-                if (res.error != null) {
-                    tvUpdate.setText("检查失败：" + res.error + "，可打开仓库查看");
-                    return;
-                }
-                if (res.tag == null || res.tag.isEmpty()) {
-                    tvUpdate.setText("仓库暂未发布 Release");
-                    return;
-                }
+                if (res.error != null) { tvUpdate.setText("检查失败：" + res.error + "，可打开仓库查看"); return; }
+                if (res.tag == null || res.tag.isEmpty()) { tvUpdate.setText("仓库暂未发布 Release"); return; }
                 String local = BuildConfig.APP_VERSION;
                 String remote = res.tag.startsWith("v") ? res.tag.substring(1) : res.tag;
                 boolean hasNew = !local.equals(remote);
                 latest = res;
-                if (!hasNew) {
-                    tvUpdate.setText("当前 v" + local + "   ·   已是最新版本");
-                    return;
-                }
+                if (!hasNew) { tvUpdate.setText("当前 v" + local + "   ·   已是最新版本"); return; }
                 if (res.apkUrl == null) {
                     tvUpdate.setText("最新 " + res.tag + "（该 Release 未附 APK）");
                     btnDownload.setVisibility(View.VISIBLE);
@@ -432,15 +505,13 @@ public class MainActivity extends AppCompatActivity {
         pbUpdate.setProgress(0);
         btnDownload.setEnabled(false);
         tvUpdate.setText("正在下载 " + (name == null ? "APK" : name) + " …  0%");
-
         io.execute(() -> {
             File dir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
             File f = UpdateChecker.download(url, name, dir,
                     (pct, done, total) -> runOnUiThread(() -> {
                         if (isFinishing() || isDestroyed()) return;
                         pbUpdate.setProgress(pct);
-                        tvUpdate.setText("正在下载 …  " + pct + "%  ("
-                                + (done / 1024 / 1024) + " MB)");
+                        tvUpdate.setText("正在下载 …  " + pct + "%  (" + (done / 1024 / 1024) + " MB)");
                     }));
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
@@ -452,8 +523,7 @@ public class MainActivity extends AppCompatActivity {
                     btnDownload.setOnClickListener(v -> openUrl(url));
                     return;
                 }
-                tvUpdate.setText("下载完成（" + (f.length() / 1024 / 1024)
-                        + " MB），正在调起系统安装…");
+                tvUpdate.setText("下载完成（" + (f.length() / 1024 / 1024) + " MB），正在调起系统安装…");
                 if (!ApkInstaller.install(MainActivity.this, f)) {
                     tvUpdate.setText("无法调起安装器，请手动安装下载目录里的 APK");
                     btnDownload.setText("改用浏览器下载");
@@ -468,14 +538,9 @@ public class MainActivity extends AppCompatActivity {
             Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             startActivity(i);
-        } catch (Exception e) {
-            Toast.makeText(this, "无法打开链接", Toast.LENGTH_SHORT).show();
-        }
+        } catch (Exception e) { Toast.makeText(this, "无法打开链接", Toast.LENGTH_SHORT).show(); }
     }
 
     @Override
-    protected void onDestroy() {
-        super.onDestroy();
-        io.shutdownNow();
-    }
+    protected void onDestroy() { super.onDestroy(); io.shutdownNow(); }
 }

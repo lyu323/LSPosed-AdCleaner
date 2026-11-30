@@ -2,9 +2,7 @@ plugins {
     id 'com.android.application'
 }
 
-// v2.0.0 起：换包名绕开旧版签名冲突，并使用随仓库分发的固定签名，
-// 之后所有版本签名一致，可正常覆盖升级。
-def appVersion = '2.0.0'
+def appVersion = '2.1.0'
 
 android {
     // namespace 决定 R / BuildConfig 的包名，必须与源码 package 一致；
@@ -13,7 +11,6 @@ android {
     compileSdk 34
 
     signingConfigs {
-        // 开发用签名，不含任何私密凭证；提交到仓库正是为了让 CI 与本地签名一致
         adcleaner {
             storeFile file('debug.keystore')
             storePassword 'android'
@@ -26,7 +23,7 @@ android {
         applicationId 'com.yuanbao.adcleaner.pro'
         minSdk 27
         targetSdk 34
-        versionCode 4
+        versionCode 5
         versionName appVersion
         buildConfigField "String", "APP_VERSION", "\"${appVersion}\""
         buildConfigField "String", "MODULE_PACKAGE", "\"com.yuanbao.adcleaner.pro\""
@@ -34,9 +31,7 @@ android {
     }
 
     buildTypes {
-        debug {
-            signingConfig signingConfigs.adcleaner
-        }
+        debug { signingConfig signingConfigs.adcleaner }
         release {
             signingConfig signingConfigs.adcleaner
             minifyEnabled false
@@ -49,17 +44,11 @@ android {
         targetCompatibility JavaVersion.VERSION_17
     }
 
-    buildFeatures {
-        buildConfig true
-    }
+    buildFeatures { buildConfig true }
 }
 
 dependencies {
-    // 只在编译期使用，运行时由 LSPosed 框架提供
     compileOnly 'de.robv.android.xposed:api:82'
-    // 若 api.xposed.info 拉取失败：把 api-82.jar 放进 app/libs，注释上一行、启用下一行
-    // compileOnly fileTree(dir: 'libs', include: ['*.jar'])
-
     implementation 'androidx.appcompat:appcompat:1.7.0'
     implementation 'com.google.android.material:material:1.12.0'
     implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
