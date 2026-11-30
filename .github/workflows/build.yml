@@ -34,6 +34,18 @@ jobs:
           set -o pipefail
           ./gradlew assembleDebug --stacktrace 2>&1 | tee build.log
 
+      - name: Report build errors
+        if: failure()
+        run: |
+          echo '### 构建失败摘要' >> "$GITHUB_STEP_SUMMARY"
+          if [ -f build.log ]; then
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+            grep -E 'error:|FAILED|FAILURE:|What went wrong|Caused by|cannot find symbol|unresolved|e: ' build.log | tail -40 >> "$GITHUB_STEP_SUMMARY" || true
+            echo '--- tail ---' >> "$GITHUB_STEP_SUMMARY"
+            tail -25 build.log >> "$GITHUB_STEP_SUMMARY"
+            echo '```' >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Upload build log on failure
         if: failure()
         run: |
