@@ -148,7 +148,7 @@ public class AppPickerActivity extends AppCompatActivity {
         } catch (Throwable ignored) {
         }
 
-        Collections.sort(out, new Comparator<AppInfo>() {
+        out.sort(new Comparator<AppInfo>() {
             @Override public int compare(AppInfo a, AppInfo b) {
                 if (a.checked != b.checked) return a.checked ? -1 : 1;
                 if (a.system != b.system) return a.system ? 1 : -1;
