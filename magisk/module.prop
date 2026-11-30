@@ -1,7 +1,9 @@
 id=adcleaner_installer
 name=轻净 · 广告精简 (安装器)
-version=v2.1.0
-versionCode=5
+version=v3.0.0
+versionCode=6
 author=lyu323
-description=安装独立签名版 LSPosed 模块 APK；带动作按钮、WebUI 与 GitHub 自动更新检测。启用模块与勾选作用域请在 LSPosed 管理器完成
+description=安装独立签名版 LSPosed 模块 APK；带 ▶ 执行、<> WebUI、↑ 自动更新与拦截日志。启用模块与勾选作用域请在 LSPosed 管理器完成
 updateJson=https://raw.githubusercontent.com/lyu323/LSPosed-AdCleaner/main/update.json
+actionIcon=webroot/icon.png
+webuiIcon=webroot/icon.png

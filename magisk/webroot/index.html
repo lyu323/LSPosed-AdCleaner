@@ -5,127 +5,175 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>轻净 · 广告精简</title>
 <style>
-  :root{--bg:#f4f6fb;--card:#fff;--main:#1b2233;--sub:#77809a;--brand1:#4a7bf0;--brand2:#12b5a5;--line:#e5eaf4;--ok:#0fa893;--warn:#e07b39}
+  :root{--bg:#f4f6fb;--card:#fff;--main:#1b2233;--sub:#77809a;--brand1:#4a7bf0;--brand2:#12b5a5;--line:#e5eaf4;--ok:#0fa893;--warn:#e07b39;--bad:#d94f4f}
   @media (prefers-color-scheme: dark){:root{--bg:#101522;--card:#1b2233;--main:#eff3ff;--sub:#98a2bc;--line:#2c364c;--ok:#3fd6be}}
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--main);font-family:-apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans SC",sans-serif;-webkit-font-smoothing:antialiased;padding-bottom:32px}
-  .hero{background:linear-gradient(100deg,var(--brand1),var(--brand2));color:#fff;padding:24px 20px 28px}
-  .hero h1{margin:0;font-size:21px} .hero p{margin:8px 0 0;font-size:13px;opacity:.9;line-height:1.6}
-  .badge{display:inline-block;margin-top:12px;padding:5px 12px;border-radius:999px;background:rgba(255,255,255,.2);font-size:12px}
-  .wrap{padding:16px;max-width:720px;margin:0 auto}
-  .card{background:var(--card);border-radius:18px;padding:18px;margin-bottom:14px;box-shadow:0 2px 10px rgba(30,50,90,.06)}
-  .card h2{margin:0 0 10px;font-size:15px}
-  .card p,.card li{font-size:13px;color:var(--sub);line-height:1.75;margin:0}
-  ol{margin:6px 0 0;padding-left:20px} ol li{margin-bottom:6px}
-  .ok{color:var(--ok);font-weight:600} .warn{color:var(--warn);font-weight:600}
-  .stat{display:flex;gap:10px;flex-wrap:wrap;margin-top:10px}
-  .stat div{flex:1;min-width:88px;text-align:center;background:rgba(127,150,200,.08);border-radius:12px;padding:12px 6px}
-  .stat b{display:block;font-size:19px;color:var(--brand1)} .stat span{font-size:11px;color:var(--sub)}
-  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:10px}
-  .tile{background:rgba(127,150,200,.08);border:1px solid var(--line);border-radius:12px;padding:12px}
-  .tile b{display:block;font-size:13px;margin-bottom:4px} .tile span{font-size:11px;color:var(--sub);line-height:1.5}
-  .btn{display:block;width:100%;margin-top:10px;padding:12px;border:0;border-radius:12px;background:linear-gradient(100deg,var(--brand1),var(--brand2));color:#fff;font-size:14px;font-weight:600;cursor:pointer;text-align:center;text-decoration:none}
+  .hero{background:linear-gradient(100deg,var(--brand1),var(--brand2));color:#fff;padding:22px 20px 26px}
+  .hero h1{margin:0;font-size:20px} .hero p{margin:8px 0 0;font-size:12px;opacity:.9;line-height:1.6}
+  .badge{display:inline-block;margin-top:10px;padding:5px 12px;border-radius:999px;background:rgba(255,255,255,.2);font-size:11px}
+  .wrap{padding:14px;max-width:720px;margin:0 auto}
+  .card{background:var(--card);border-radius:18px;padding:16px;margin-bottom:12px;box-shadow:0 2px 10px rgba(30,50,90,.06)}
+  .card h2{margin:0 0 8px;font-size:15px}
+  .card p,.card li{font-size:12px;color:var(--sub);line-height:1.75;margin:0}
+  ol{margin:6px 0 0;padding-left:20px} ol li{margin-bottom:5px}
+  .ok{color:var(--ok);font-weight:600} .warn{color:var(--warn);font-weight:600} .bad{color:var(--bad);font-weight:600}
+  .stat{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  .stat div{flex:1;min-width:80px;text-align:center;background:rgba(127,150,200,.08);border-radius:12px;padding:10px 4px}
+  .stat b{display:block;font-size:18px;color:var(--brand1)} .stat span{font-size:10px;color:var(--sub)}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:8px;margin-top:10px}
+  .tile{background:rgba(127,150,200,.08);border:1px solid var(--line);border-radius:12px;padding:10px}
+  .tile b{display:block;font-size:12px;margin-bottom:3px} .tile span{font-size:10px;color:var(--sub);line-height:1.5}
+  .btn{display:block;width:100%;margin-top:8px;padding:11px;border:0;border-radius:12px;background:linear-gradient(100deg,var(--brand1),var(--brand2));color:#fff;font-size:13px;font-weight:600;cursor:pointer;text-align:center;text-decoration:none}
   .btn.sec{background:transparent;color:var(--brand1);border:1px solid var(--line)}
   .btn:disabled{opacity:.5}
-  .status{margin-top:10px;padding:12px;border-radius:12px;background:rgba(127,150,200,.08);font-size:12px;line-height:1.7;white-space:pre-wrap;word-break:break-all}
-  .foot{text-align:center;font-size:11px;color:var(--sub);margin-top:18px;line-height:1.7}
+  .status{margin-top:8px;padding:11px;border-radius:12px;background:rgba(127,150,200,.08);font-size:11px;line-height:1.7;white-space:pre-wrap;word-break:break-all;font-family:monospace}
+  .link{display:block;margin-top:6px;padding:9px 11px;border-radius:10px;background:rgba(127,150,200,.08);font-size:11px;color:var(--brand1);text-decoration:none;word-break:break-all}
+  .foot{text-align:center;font-size:10px;color:var(--sub);margin-top:16px;line-height:1.7}
 </style>
 </head>
 <body>
 
 <div class="hero">
   <h1>轻净 · 广告精简</h1>
-  <p>开箱即用 · 独立签名 · 安全模式防闪退 · KSU 内直接检查 GitHub 更新</p>
-  <span class="badge">v2.1.0 · KernelSU / Magisk WebUI</span>
+  <p>自动跳过开屏 · 在线识别库 · Root 全局配置 · 拦截日志 · KSU 内检查更新</p>
+  <span class="badge">v3.0.0 · KernelSU / Magisk WebUI</span>
 </div>
 
 <div class="wrap">
 
   <div class="card">
-    <h2>🔄 GitHub 更新检测</h2>
-    <p>KSU 模块卡片的「更新」按钮由 <b>updateJson</b> 自动比对，有新版会直接显示并提供下载刷入。这里也可以手动查一次。</p>
-    <button class="btn" id="btnCheck" onclick="checkUpdate()">检查 GitHub 是否有新版本</button>
-    <div class="status" id="upd">尚未检查。点上方按钮联网查询（需 KSU WebUI 环境）。</div>
+    <h2>⬇️ 完整下载链接（v3.0.0 最新版）</h2>
+    <p>两个 App 与模块都固定签名、固定包名，直接覆盖安装，不会多出图标。</p>
+    <a class="link" href="https://github.com/lyu323/LSPosed-AdCleaner/releases/download/v3.0.0/AdCleaner-v3.0.0.apk" target="_blank">模块 APK：AdCleaner-v3.0.0.apk</a>
+    <a class="link" href="https://github.com/lyu323/LSPosed-AdCleaner/releases/download/v3.0.0/AdCleaner-Magisk-v3.0.0.zip" target="_blank">KSU / Magisk 刷写包：AdCleaner-Magisk-v3.0.0.zip</a>
+    <a class="link" href="https://github.com/lyu323/LSPosed-AdCleaner/releases/download/v3.0.0/LSPosed-AdCleaner-v3.0.0-source.zip" target="_blank">源码：LSPosed-AdCleaner-v3.0.0-source.zip</a>
     <a class="btn sec" href="https://github.com/lyu323/LSPosed-AdCleaner/releases/latest" target="_blank">打开最新 Release</a>
   </div>
 
   <div class="card">
-    <h2>✅ 安装与补装</h2>
-    <p>装新版<b>不用先卸载旧版</b>（包名已换 + 固定签名）。若点 ▶ 执行时提示自动安装失败，多是 vivo / 部分 ROM 拦截后台 <code>pm install</code>：</p>
-    <p style="margin-top:6px">脚本会把 APK 复制到 <code>/sdcard/Download/</code> 并打印路径，<b>手动点一下那个 APK 即可</b>；失败原因也会原样显示，不再吞掉。</p>
+    <h2>🔄 GitHub 自动检测更新</h2>
+    <p>KSU 模块卡片的「↑ 更新」由 <b>updateJson</b> 自动比对，有新版直接显示并下载刷入。这里也可手动查。</p>
+    <button class="btn" id="btnCheck" onclick="checkUpdate()">检查 GitHub 是否有新版本</button>
+    <div class="status" id="upd">未检查。</div>
+    <button class="btn sec" id="btnRules" onclick="syncRules()">同步在线识别库（不发版也能更新特征）</button>
+    <div class="status" id="rules">未同步。</div>
+  </div>
+
+  <div class="card">
+    <h2>📋 拦截日志（成功 / 失败 / 闪退）</h2>
+    <p>显示包名、应用名、命中规则、结果与原因，含目标 App 闪退堆栈。</p>
+    <button class="btn" onclick="readLogs()">读取最近拦截日志</button>
+    <div class="status" id="logs">点上方按钮读取 /data/local/tmp/adcleaner/logs.jsonl</div>
+  </div>
+
+  <div class="card">
+    <h2>🛡 黑屏 / 闪退 / 没效果 —— 三个真因已修</h2>
+    <p>① <b>配置读不到</b>：Android 11+ 的 XSharedPreferences 跨进程几乎必然失效，Hook 一直跑默认值。
+       现在走 <span class="ok">Root 全局 JSON（/data/local/tmp/adcleaner/config.json）</span> 为主通道，
+       ContentProvider + XSharedPreferences 兜底。<br>
+    ② <b>黑屏</b>：旧版用 <code>ad_</code>/<code>banner</code> 这类宽词 hook <code>View#setVisibility</code>，
+       把整个内容容器设成 GONE。现在加主容器白名单，只隐藏叶子 / 小子 View。<br>
+    ③ <b>闪退</b>：旧版对 <code>startActivity</code>/<code>addView</code>/SDK init 直接
+       <code>setResult(null)</code>。现在默认完全不装载这些规则，需手动开「强拦截」。</p>
     <div class="stat">
-      <div><b>12</b><span>条规则</span></div>
-      <div><b>160+</b><span>广告特征</span></div>
+      <div><b>17</b><span>条规则</span></div>
+      <div><b>210+</b><span>在线特征</span></div>
       <div><b>3</b><span>应用分类</span></div>
     </div>
   </div>
 
   <div class="card">
-    <h2>🛡 不再闪退</h2>
-    <p>之前部分 App 一进就崩，是因为对 <code>addView</code> / <code>startActivity</code> / SDK <code>init</code> 直接吞调用，导致 View 树缺节点或调用方拿到 null。</p>
-    <p style="margin-top:6px">v2.1.0 默认 <span class="ok">安全模式</span>：只隐藏 / 清文案，不吞任何调用；SDK 方法非 void 一律不拦；WebView 放过 <code>javascript:</code>。想要强拦截再手动关安全模式或切「激进」。</p>
-  </div>
-
-  <div class="card">
-    <h2>这版有什么</h2>
+    <h2>★ 除了开屏，还拦这些</h2>
     <div class="grid">
-      <div class="tile"><b>分类自动识别</b><span>用户 / 系统 / 游戏，可全选也可按类一键勾，新装 App 自动归类</span></div>
-      <div class="tile"><b>应用内更新</b><span>模块 APK 在应用里下载、显示进度、直接调起安装，不跳浏览器</span></div>
-      <div class="tile"><b>一键预设</b><span>极简 / 均衡 / 激进，安全模式自动联动</span></div>
-      <div class="tile"><b>排除与备份</b><span>保护银行支付类 App；配置导出 JSON 到剪贴板</span></div>
-      <div class="tile"><b>诊断信息</b><span>包名、版本、签名、系统、架构一键复制，排查没效果很方便</span></div>
-      <div class="tile"><b>Toast 广告拦截</b><span>新增规则，命中广告文案的 Toast 不弹出（默认关）</span></div>
+      <div class="tile"><b>自动点跳过</b><span>识别「跳过 / Skip / 跳过 5s」并自动点击，对图片视频开屏最有效</span></div>
+      <div class="tile"><b>WebView 资源拦截</b><span>shouldInterceptRequest 返回空资源，拦广告图片 JS 不白屏</span></div>
+      <div class="tile"><b>信息流 / Banner</b><span>按资源 id 与 SDK 类名隐藏广告条目与广告位</span></div>
+      <div class="tile"><b>通知栏广告</b><span>含推广 / 立即下载文案的通知不弹出</span></div>
+      <div class="tile"><b>插屏 / 激励视频</b><span>SDK 初始化与广告 Activity 跳转（强拦截可选）</span></div>
+      <div class="tile"><b>在线识别库</b><span>GitHub raw 下发 rules.json，启动时自动更新，不一直是老版本</span></div>
     </div>
   </div>
 
   <div class="card">
-    <h2>三步用起来</h2>
+    <h2>▶ / <> / ↑ 按钮不见了？</h2>
+    <p>旧版 <code>update-binary</code> 依赖 Magisk 专有 <code>util_functions.sh</code>，KSU 没有这个文件 → 安装中断、action.sh 没落地。
+       现在改成<b>自包含安装器</b>，自己解压复制 chmod；再加 <code>service.sh</code> 每次开机自愈权限。</p>
+    <button class="btn sec" onclick="fixButtons()">立即自检并修复按钮</button>
+    <div class="status" id="fix">未执行。</div>
+    <p class="warn" style="margin-top:8px">刷完请重启一次，KSU 才会刷新模块列表。</p>
+  </div>
+
+  <div class="card">
+    <h2>三步生效</h2>
     <ol>
-      <li>装好桌面「轻净 · 广告精简」APK（没有就点模块列表 ▶ 执行补装）</li>
-      <li>打开 LSPosed 管理器 → 模块 → 勾选本模块 → 勾选要生效的 App</li>
-      <li>强制停止并重新打开目标 App</li>
+      <li>装好模块 APK（或点 ▶ 执行补装）</li>
+      <li>LSPosed 管理器 → 模块 → 勾选「轻净 · 广告精简」→ 勾选目标 App</li>
+      <li>强制停止并重新打开目标 App，到模块设置页看「拦截日志」确认</li>
     </ol>
-    <p class="warn" style="margin-top:8px">换包名后，LSPosed 里旧的灰显模块记录要删掉、重新勾一次。</p>
   </div>
 
   <div class="foot">
     仅供个人设备学习与界面精简使用，请遵守目标应用条款。<br>
-    本页仅在点击「检查更新」时访问公开 GitHub API，不采集任何数据。
+    本页仅在点击按钮时访问公开 GitHub / 读取本地日志，不采集数据。
   </div>
 
 </div>
 
 <script>
 const API='https://api.github.com/repos/lyu323/LSPosed-AdCleaner/releases/latest';
-const LOCAL='v2.1.0';
-function set(t){document.getElementById('upd').textContent=t;}
-function say(t){try{ if(window.ksu&&ksu.toast) ksu.toast(t); }catch(e){}}
+const RULES='https://raw.githubusercontent.com/lyu323/LSPosed-AdCleaner/main/rules.json';
+const LOCAL='v3.0.0';
+const GLOBAL='/data/local/tmp/adcleaner';
+function set(id,t){document.getElementById(id).textContent=t;}
+function hasKsu(){return !!(window.ksu && ksu.exec);}
+async function sh(cmd){
+  if(!hasKsu()) return {err:'当前不是 KernelSU WebUI 环境，无法执行 shell'};
+  try{ const r=await ksu.exec(cmd); return {out:(r&&r.stdout)||'', err:(r&&r.stderr)||''}; }
+  catch(e){ return {err:String(e&&e.message||e)}; }
+}
 async function checkUpdate(){
-  const btn=document.getElementById('btnCheck');
-  btn.disabled=true; set('正在连接 GitHub…');
-  try{
-    if(!(window.ksu && ksu.exec)){
-      set('当前不是 KernelSU WebUI 环境，无法执行 shell。\n请回到 KSU 模块页看「更新」按钮（由 updateJson 自动检测），或点下方打开 Release。');
-      btn.disabled=false; return;
-    }
-    const r=await ksu.exec("curl -sL --max-time 15 '"+API+"'");
-    const out=(r&&r.stdout)||'';
-    if(!out){ set('未取到响应：'+(r&&r.stderr||'网络不通')); btn.disabled=false; return; }
-    let j; try{ j=JSON.parse(out); }catch(e){ set('返回不是 JSON，可能被网络拦截。\n'+out.slice(0,300)); btn.disabled=false; return; }
-    const tag=j.tag_name||'(无)';
-    let zip='';
-    (j.assets||[]).forEach(a=>{ if(/\.zip$/.test(a.name||'') && !zip) zip=a.browser_download_url; });
-    let txt='本地版本：'+LOCAL+'\nGitHub 最新：'+tag+'\n';
-    if(tag===LOCAL){ txt+='✓ 已是最新版本'; }
-    else{
-      txt+='★ 发现新版本！\nKSU 模块卡片会出现「更新」按钮，点它即可下载刷入。';
-      if(zip) txt+='\n刷写包直链：\n'+zip;
-      say('发现新版本 '+tag);
-    }
-    if(j.body) txt+='\n\n更新摘要：\n'+String(j.body).split('\n').slice(0,8).join('\n');
-    set(txt);
-  }catch(e){ set('检查失败：'+(e&&e.message||e)); }
+  const btn=document.getElementById('btnCheck'); btn.disabled=true; set('upd','正在连接 GitHub…');
+  const r=await sh("curl -sL --max-time 15 '"+API+"'");
+  if(r.err){ set('upd',r.err+'\n请回 KSU 模块页看「更新」按钮（由 updateJson 自动检测）。'); btn.disabled=false; return; }
+  if(!r.out){ set('upd','未取到响应：'+(r.err||'网络不通')); btn.disabled=false; return; }
+  let j; try{ j=JSON.parse(r.out); }catch(e){ set('upd','返回不是 JSON：\n'+r.out.slice(0,300)); btn.disabled=false; return; }
+  const tag=j.tag_name||'(无)';
+  let zip='',apk='';
+  (j.assets||[]).forEach(a=>{
+    if(/\.zip$/.test(a.name||'')&&!zip) zip=a.browser_download_url;
+    if(/\.apk$/.test(a.name||'')&&!apk) apk=a.browser_download_url;
+  });
+  let t='本地：'+LOCAL+'\nGitHub 最新：'+tag+'\n';
+  if(tag===LOCAL) t+='✓ 已是最新版本';
+  else{ t+='★ 发现新版本！KSU 模块卡片会出现「更新」按钮'; if(zip) t+='\n刷写包：\n'+zip; if(apk) t+='\nAPK：\n'+apk; }
+  set('upd',t); btn.disabled=false;
+}
+async function syncRules(){
+  const btn=document.getElementById('btnRules'); btn.disabled=true; set('rules','正在同步…');
+  const r=await sh("mkdir -p "+GLOBAL+" && chmod 777 "+GLOBAL
+    +" && curl -sL --max-time 20 '"+RULES+"' -o "+GLOBAL+"/rules.json"
+    +" && chmod 666 "+GLOBAL+"/rules.json && grep -m1 '\"version\"' "+GLOBAL+"/rules.json");
+  if(r.err){ set('rules','同步失败：'+r.err+'\n模块 App 设置页也可点「立即更新识别库」。'); }
+  else set('rules',r.out?('✓ 识别库已同步：\n'+r.out.trim()):'✓ 已写入 '+GLOBAL+'/rules.json（重启目标 App 生效）');
   btn.disabled=false;
+}
+async function readLogs(){
+  const r=await sh("tail -n 40 "+GLOBAL+"/logs.jsonl 2>/dev/null | sed 's/\\\\n/ /g' | cut -c1-400");
+  if(r.err){ set('logs','读取失败：'+r.err); return; }
+  set('logs', r.out && r.out.trim() ? r.out.trim() : '暂无日志。请确认 LSPosed 已勾选模块与目标 App，并重启目标 App。\n也可在模块 App 设置页点「查看拦截日志」。');
+}
+async function fixButtons(){
+  const r=await sh("MOD=$(dirname \"$(readlink -f /proc/self/cwd 2>/dev/null)\") 2>/dev/null; "
+    +"for d in /data/adb/modules/adcleaner_installer /data/adb/modules_update/adcleaner_installer; do "
+    +" [ -d \"$d\" ] || continue; "
+    +" chmod 755 \"$d/action.sh\" \"$d/service.sh\" \"$d/customize.sh\" 2>/dev/null; "
+    +" chmod -R 755 \"$d/webroot\" 2>/dev/null; "
+    +" echo \"$d:\"; ls -l \"$d/action.sh\" \"$d/service.sh\" \"$d/webroot/index.html\" 2>&1; "
+    +"done");
+  if(r.err){ set('fix','自检失败：'+r.err+'（可直接重新刷入完整 zip）'); return; }
+  set('fix', r.out && r.out.trim() ? '✓ 权限已修复，重启后按钮出现：\n'+r.out.trim()
+    : '未找到模块目录，请在 KSU 里重新刷入完整 zip 并重启。');
 }
 </script>
 </body>

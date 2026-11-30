@@ -2,10 +2,15 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- Android 8+ 由本应用发起安装时必须声明 -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
-    <!-- Android 11+ 列出全部已安装应用供勾选 -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
+
+    <!-- 明确声明本应用可见的框架管理器，Android 11+ 包可见性需要 -->
+    <queries>
+        <package android:name="org.lsposed.manager" />
+        <package android:name="org.matrix.vector.manager" />
+        <package android:name="com.lyu323.lightclean.manager" />
+    </queries>
 
     <application
         android:allowBackup="true"
@@ -19,7 +24,6 @@
         <meta-data android:name="xposeddescription" android:value="@string/xposed_desc" />
         <meta-data android:name="xposedminversion" android:value="93" />
 
-        <!-- 应用内下载 APK 后通过 FileProvider 交给系统安装器 -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -29,6 +33,13 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- 无 root 设备上的拦截日志回传通道（Hook 侧跨进程 insert） -->
+        <provider
+            android:name=".core.LogProvider"
+            android:authorities="${applicationId}.logs"
+            android:exported="true"
+            android:grantUriPermissions="true" />
 
         <activity
             android:name=".ui.MainActivity"
@@ -45,6 +56,12 @@
             android:name=".ui.AppPickerActivity"
             android:exported="false"
             android:label="选择应用"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
+            android:name=".ui.LogActivity"
+            android:exported="false"
+            android:label="拦截日志"
             android:windowSoftInputMode="adjustResize" />
     </application>
 

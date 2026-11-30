@@ -27,7 +27,7 @@ jobs:
         uses: gradle/actions/setup-gradle@v3
 
       - name: Grant execute permission
-        run: chmod +x gradlew
+        run: chmod +x gradlew scripts/build-magisk.sh
 
       - name: Build debug APK
         run: |
@@ -60,14 +60,46 @@ jobs:
           git commit -m "logs: build failure [skip ci]"
           git push -f origin logs-tmp:logs
 
-      - name: Rename APK
+      - name: Prepare release assets
+        if: startsWith(github.ref, 'refs/tags/v')
         run: |
+          set -e
           mkdir -p out
           APK=$(ls app/build/outputs/apk/debug/*.apk | head -n 1)
           VER=$(python3 -c "import re; print(re.search(r\"def appVersion = '([^']+)'\", open('app/build.gradle', encoding='utf-8').read()).group(1))")
-          NAME="AdCleaner-v${VER}.apk"
-          cp "$APK" "out/$NAME"
-          echo "APK_NAME=$NAME" >> "$GITHUB_ENV"
+          cp "$APK" "out/AdCleaner-v${VER}.apk"
+          # 构建 KSU / Magisk 刷写包（含 action.sh / webroot / updateJson / 图标）
+          bash scripts/build-magisk.sh "out/AdCleaner-v${VER}.apk"
+          cp "AdCleaner-Magisk-v${VER}.zip" "out/"
+          # 源码包
+          zip -rq "out/LSPosed-AdCleaner-v${VER}-source.zip" . \
+            -x '.git/*' 'app/build/*' 'build/*' '.gradle/*' 'out/*' '*.zip' 'build.log'
+          # 生成带完整直链的 Release 说明
+          TAG="${{ github.ref_name }}"
+          REPO="${{ github.repository }}"
+          BASE="https://github.com/${REPO}/releases/download/${TAG}"
+          cat > RELEASE_BODY.md <<EOF
+          ## ⬇️ 直接下载（${TAG} 最新版）
+
+          | 文件 | 用途 | 完整直链 |
+          | --- | --- | --- |
+          | **AdCleaner-${TAG}.apk** | 模块 App，直接覆盖安装 | ${BASE}/AdCleaner-v${VER}.apk |
+          | **AdCleaner-Magisk-${TAG}.zip** | KSU / Magisk 刷写包（▶ 执行 / <> WebUI / ↑ 更新） | ${BASE}/AdCleaner-Magisk-v${VER}.zip |
+          | LSPosed-AdCleaner-${TAG}-source.zip | 完整源码 | ${BASE}/LSPosed-AdCleaner-v${VER}-source.zip |
+
+          配套管理器「轻净 LSPosed」：https://github.com/lyu323/LSPosed-Vector-Custom/releases/latest
+
+          在线识别库（模块启动自动拉取）：https://raw.githubusercontent.com/${REPO}/main/rules.json
+          KSU 更新源：https://raw.githubusercontent.com/${REPO}/main/update.json
+
+          > 两个 App 均为**固定签名 + 固定包名**，新版直接覆盖旧版，不保留旧版本、不会出现两个图标。
+
+          ---
+
+          EOF
+          cat CHANGELOG.md >> RELEASE_BODY.md
+          echo "APK_NAME=AdCleaner-v${VER}.apk" >> "$GITHUB_ENV"
+          echo "VER=$VER" >> "$GITHUB_ENV"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -75,13 +107,22 @@ jobs:
           name: adcleaner-apk
           path: out/*.apk
 
-      - name: Publish Release with APK
+      - name: Upload all artifacts
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: adcleaner-release-${{ github.ref_name }}
+          path: out/*
+
+      - name: Publish Release with APK + ZIP + links
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: out/*.apk
+          files: |
+            out/*.apk
+            out/*.zip
           name: ${{ github.ref_name }}
-          body_path: CHANGELOG.md
+          body_path: RELEASE_BODY.md
           draft: false
           prerelease: false
 

@@ -2,11 +2,11 @@ plugins {
     id 'com.android.application'
 }
 
-def appVersion = '2.1.0'
+// v3.0.0：跨进程配置通道（root 全局文件 / ContentProvider 双保险）、
+// 在线规则库、自动跳过开屏、拦截日志、彻底移除吞调用型默认规则。
+def appVersion = '3.0.0'
 
 android {
-    // namespace 决定 R / BuildConfig 的包名，必须与源码 package 一致；
-    // applicationId 单独改成新包名，用于绕开旧版签名冲突。
     namespace 'com.yuanbao.adcleaner'
     compileSdk 34
 
@@ -23,11 +23,12 @@ android {
         applicationId 'com.yuanbao.adcleaner.pro'
         minSdk 27
         targetSdk 34
-        versionCode 5
+        versionCode 6
         versionName appVersion
         buildConfigField "String", "APP_VERSION", "\"${appVersion}\""
         buildConfigField "String", "MODULE_PACKAGE", "\"com.yuanbao.adcleaner.pro\""
         buildConfigField "String", "LEGACY_PACKAGE", "\"com.yuanbao.adcleaner\""
+        buildConfigField "String", "RULEPACK_URL", "\"https://raw.githubusercontent.com/lyu323/LSPosed-AdCleaner/main/rules.json\""
     }
 
     buildTypes {

@@ -1,33 +1,96 @@
 #!/sbin/sh
-
-#################
-# Initialization
-#################
+# 轻净 · 广告精简 —— 自包含模块安装器 v3.0.0
+#
+# 修复「KSU 不显示执行 / WebUI 按钮」的根因：
+# 旧版用的是 Magisk 模板，硬依赖 /data/adb/magisk/util_functions.sh。
+# KernelSU / APatch 根本没有这个文件，require_new_magisk 直接 exit 1，
+# 安装被中断，模块目录里 action.sh / webroot 根本没落地 → 没有按钮。
+#
+# 现在完全不依赖任何 Root 方案私有文件：自己解压、自己复制、自己 chmod。
+# Magisk / KernelSU / APatch / KernelSU-Next 通吃。
 
 umask 022
-
-# echo before loading util_functions
-ui_print() { echo "$1"; }
-
-require_new_magisk() {
-  ui_print "*******************************"
-  ui_print " Please install Magisk v20.4+! "
-  ui_print "*******************************"
-  exit 1
-}
-
-#########################
-# Load util_functions.sh
-#########################
-
 OUTFD=$2
 ZIPFILE=$3
 
-mount /data 2>/dev/null
+ui_print() {
+  if [ -n "$OUTFD" ] && [ "$OUTFD" -gt 2 ] 2>/dev/null; then
+    echo "ui_print $1" > "/proc/self/fd/$OUTFD" 2>/dev/null || echo "$1"
+  else
+    echo "$1"
+  fi
+}
 
-[ -f /data/adb/magisk/util_functions.sh ] || require_new_magisk
-. /data/adb/magisk/util_functions.sh
-[ $MAGISK_VER_CODE -lt 20400 ] && require_new_magisk
+abort() {
+  ui_print "! $1"
+  exit 1
+}
 
-install_module
+[ -n "$ZIPFILE" ] && [ -f "$ZIPFILE" ] || abort "找不到模块 zip：$ZIPFILE"
+
+ui_print "--------------------------------"
+ui_print "  轻净 · 广告精简  v3.0.0"
+ui_print "  自包含安装器（KSU / Magisk / APatch）"
+ui_print "--------------------------------"
+
+TMP=/dev/tmp/adcleaner_install
+rm -rf "$TMP" 2>/dev/null
+mkdir -p "$TMP" || abort "无法创建临时目录"
+
+# 解压到临时目录
+if command -v unzip >/dev/null 2>&1; then
+  unzip -oq "$ZIPFILE" -d "$TMP" || abort "解压失败（unzip）"
+else
+  BUSY=/data/adb/ksu/bin/busybox
+  [ -x "$BUSY" ] || BUSY=/data/adb/magisk/busybox
+  [ -x "$BUSY" ] || BUSY=busybox
+  "$BUSY" unzip -oq "$ZIPFILE" -d "$TMP" || abort "解压失败（busybox）"
+fi
+
+[ -f "$TMP/module.prop" ] || abort "zip 内缺少 module.prop"
+
+MODID=$(grep -m1 '^id=' "$TMP/module.prop" | cut -d= -f2- | tr -d ' \r\n')
+[ -n "$MODID" ] || abort "module.prop 缺少 id"
+
+# 三种 Root 方案的模块目录都在这里
+MODPATH=/data/adb/modules/$MODID
+mkdir -p "$MODPATH" || abort "无法创建模块目录 $MODPATH"
+
+# 保留模块自身的状态文件，清掉旧内容（保证覆盖更新是干净的，不留双份）
+for keep in module.prop; do :; done
+rm -rf "$MODPATH/system" "$MODPATH/zygisk" "$MODPATH/webroot" \
+       "$MODPATH/action.sh" "$MODPATH/customize.sh" "$MODPATH/service.sh" \
+       "$MODPATH/uninstall.sh" "$MODPATH/post-fs-data.sh" \
+       "$MODPATH/AdCleaner-"*.apk 2>/dev/null
+
+# 复制全部模块文件（排除 META-INF 安装器脚本本身）
+for f in "$TMP"/*; do
+  [ -e "$f" ] || continue
+  base=$(basename "$f")
+  [ "$base" = "META-INF" ] && continue
+  cp -af "$f" "$MODPATH/" 2>/dev/null
+done
+
+# 关键：KSU 显示「▶ 执行 / <> WebUI」只看这两个文件是否存在且可执行
+chmod 755 "$MODPATH/action.sh" 2>/dev/null
+chmod 755 "$MODPATH/customize.sh" 2>/dev/null
+chmod 755 "$MODPATH/service.sh" 2>/dev/null
+chmod 755 "$MODPATH/uninstall.sh" 2>/dev/null
+chmod 755 "$MODPATH/META-INF/com/google/android/update-binary" 2>/dev/null
+chmod -R 755 "$MODPATH/webroot" 2>/dev/null
+chmod 644 "$MODPATH/module.prop" 2>/dev/null
+chmod 644 "$MODPATH"/AdCleaner-*.apk 2>/dev/null
+
+ui_print "✓ 模块文件已落地：$MODPATH"
+ls -l "$MODPATH/action.sh" 2>/dev/null | while read -r l; do ui_print "  $l"; done
+
+# 执行 customize.sh（安装 APK、自检）
+if [ -f "$MODPATH/customize.sh" ]; then
+  MODPATH="$MODPATH" MODDIR="$MODPATH" . "$MODPATH/customize.sh" 2>/dev/null
+fi
+
+ui_print "✓ 完成。重启一次后 KSU 模块卡片会出现 ▶ 执行 / <> WebUI / ↑ 更新"
+ui_print "--------------------------------"
+
+rm -rf "$TMP" 2>/dev/null
 exit 0
