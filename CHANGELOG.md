@@ -4,6 +4,98 @@
 > 新版**直接覆盖**旧版，不再新增第二个 App / 桌面图标，旧版本不再保留在设备上。
 > GitHub 历史 tag 作为归档保留，方便对照；Release 一律只推最新并附完整直链。
 
+## v3.2.0（2026-12-01）
+
+### 🔥 用户实测反馈：「还是没效果 / 一进去黑屏 / 久久进不去 / 久一点又弹开屏广告」
+
+日志里三条决定性线索，逐个定位并修掉：
+
+**① `强拦截=true` 是黑屏和「久久进不去」的直接元凶**
+日志详情：`规则库=2026.12.01-2 / 特征=429 / 强拦截=true`。
+强拦截里 7 条用 `p.setResult(null)` **直接吞掉方法调用**，包括
+`block_sdk_init`（广告 SDK 初始化）、`block_ad_intent` / `block_ad_activity`
+（startActivity 启动跳转）、`block_ad_dialog`（Dialog.show）、
+`trim_recommend`（getItemCount 归零）。
+
+后果链：SDK init 被吞 → App 等初始化回调超时 → **黑屏**；
+启动页跳主页的 Intent 被吞 → **久久进不去 App**；
+超时后 App 走兜底逻辑、广告 SDK 重试 → **久一点又出现开屏广告**。
+完全对上用户描述。
+
+现在：
+- 7 条「吞调用」规则**全部默认关闭**
+- 新增 **安全护栏（默认强制开）**：即使手动开强拦截，也只写 `◆诊断`
+  「已识别但只记录不拦截」，绝不 `setResult(null)`
+- SDK 初始化改为**只检测不拦截**，改用隐藏广告 View + 自动点跳过达成效果
+- 新增首页 **「一键修复：关强拦截 + 开安全护栏 + 开延迟巡检」** 按钮
+- 任何预设（含「激进」）都无法再打开这 7 条规则
+
+**② `注入=com.google.android.webview / 进程=com.tencent.qqlive` —— 寄生包重复装载**
+LSPosed 会在宿主进程里再以 WebView 包名回调一次 `handleLoadPackage`。
+之前把它当独立应用：HookLog 身份被覆盖成 Android System WebView、
+规则用 WebView 的 ClassLoader **二次装载**（同一方法被 hook 两遍）、
+SDK 类全找不到 → 一屏 `✗失败 方法不存在或签名不匹配`（日志里 30+ 条），
+重复点击 / 重复隐藏 / 卡顿。
+
+现在 `HookMain` 用 `processName` 反推真实宿主包，
+`lp.packageName != 宿主包` 一律判为**寄生包回调并跳过**，留一条 `◆诊断`；
+再加同进程 `rulesLoaded` 标志，规则**只装载一次**。
+日志里不再有 `注入=com.google.android.webview` 的错乱归属。
+
+**③ 在线库 `sdk_hooks` 被统一小写 → 类名全错**
+日志里同时出现 `...TTAdSdk#init` 和 `...ttadsdk#init` 两套失败，
+就是内置基线（正确大小写）+ 在线库（被 `toLowerCase()` 破坏）各一份。
+Java 类名大小写敏感，`com.bytedance.sdk.openadsdk.ttadsdk` 永远找不到。
+现在 `sdk_hooks` / `sdk_classes` / `protect_words` 保留原大小写，
+其余词库仍小写；合并时按忽略大小写**去重**，特征数从虚高的 429 回归真实值。
+
+**④ Hook 点找不到不该刷屏 `✗失败`**
+App 没接入某个广告 SDK 是**正常现象**。现在聚合为一条
+`◆诊断 共 N 个可选 Hook 点不存在（目标 App 未接入该组件，属正常）`，
+不再用 30 条红色失败淹没真正有用的日志。
+
+**⑤ 主线程 fsync 卡顿**
+之前每条日志都在 Hook 回调（主线程）里 `new FileOutputStream → write →
+getFD().sync()`，启动期几十条日志叠加就是肉眼可见的卡顿。
+现在改为**单后台线程批量合并写入**，主线程只做一次队列 offer；
+只有 CRASH 才强制 sync。
+
+**⑥ 引擎状态被限流吞掉**
+日志里作用域诊断只显示「腾讯视频 模块已注入」，看不到「规则装载完成」——
+因为两条 `engine/start` 共用 `pkg|rule|result` 限流键，2.5s 内第二条被吞。
+现在限流键加入 action，且 `engine` 规则永不限流。
+
+### ★ 新增：真正让广告消失的三层拦截
+
+- **`splash_watch` 开屏延迟巡检**：Activity 显示后
+  **300 / 1000 / 2200 / 4000ms** 各扫一次 View 树（限 400 节点），
+  点掉后加载出来的「跳过」按钮、隐藏异步弹出的广告容器。
+  专门解决「久一点又出现开屏广告」——之前规则只在 setText/setVisibility
+  触发一次，广告异步加载完就没人管了。
+- **`deep_text_hide` 父卡片隐藏**：日志里「摇一摇 / 立即领取」只被清成空文字，
+  广告卡片还在，用户看着就是「没效果」。现在命中推广文案会把所在
+  **小卡片整块 GONE**（最多上溯 3 层，带尺寸与大布局保护）。
+- **大布局保护**：绝不隐藏 `android.R.id.content` / DecorView /
+  占屏 88％ 以上的顶层容器，从根上杜绝「一进去黑屏」。
+
+### 其它修复与新增
+
+- `hide` 系列统一走 `hideInBefore`：只改 `p.args[0]`，不在
+  `beforeHookedMethod` 里再调 `setVisibility` 触发递归 Hook
+- `auto_skip_splash` 父链点击从 6 层收到 **3 层且带尺寸上限**，
+  不再出现日志里「第5层父 View performClick」点到大容器误触；
+  反射 Listener 优先于父链点击；点击后顺手隐藏开屏容器
+- `webview_intercept` **主文档一律放行**（`isForMainFrame`），避免白屏黑屏
+- `exit_guard` 只记主进程 `System.exit` / `Runtime.halt`；
+  日志里 `:tools` 子进程的 `killProcess(26515)` 属正常结束，不再误报
+- 日志页新增 **「实际拦截命中」统计** 与 **修复建议区**
+  （安全护栏拦下几次、延迟巡检命中几次、强拦截是否被护栏接管）
+- 作用域诊断优先显示「规则装载完成」，并统计被忽略的寄生包回调次数
+- 在线识别库升级 `2026.12.01-3`，新增 `container_words` / `late_texts`，
+  共 **348 条**特征，启动自动拉取
+
+---
+
 ## v3.1.0（2026-12-01）
 
 ### 🔥 用户实测日志反馈的四个真 bug，逐个修掉
@@ -67,7 +159,7 @@ App 若不主动设置（用系统默认 UEH）包装永远不生效；native �
 - 设置页新增「仅前台应用生效」「Hook 系统 WebView 进程（默认关）」
   两个开关；诊断信息同步显示
 - 在线识别库升级 `2026.12.01-2`，新增 `text_strong` / `text_protect` / `skip_ids`
-  三组，共 **288 条**特征，启动自动拉取
+  三组，共 **348 条**特征，启动自动拉取
 - 系统 WebView 默认加入保护名单（可在设置里显式开启），
   不再让 WebView 进程刷屏干扰日志
 

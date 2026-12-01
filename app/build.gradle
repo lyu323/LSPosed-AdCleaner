@@ -2,9 +2,12 @@ plugins {
     id 'com.android.application'
 }
 
-// v3.1.0：日志归属改为「宿主应用 / 前台应用」、开屏跳过增强（父链+反射+重试）、
-// 主动崩溃捕获 + 进程异常退出检测、文案白名单防误杀、作用域诊断。
-def appVersion = '3.1.0'
+// v3.2.0：修复「还是没效果 / 黑屏 / 久久进不去 App / 延迟又弹广告」
+//   - 识别 WebView 寄生包名回调，杜绝同进程重复装载 + 身份覆盖
+//   - 强拦截安全护栏：不吞启动跳转、不吞 SDK 初始化、不隐藏大容器
+//   - 开屏延迟巡检（300/1000/2200/4000ms）处理异步弹出的广告
+//   - 在线库 sdk_hooks 保留类名大小写，消除一屏 ✗失败
+def appVersion = '3.2.0'
 
 android {
     namespace 'com.yuanbao.adcleaner'
@@ -23,7 +26,7 @@ android {
         applicationId 'com.yuanbao.adcleaner.pro'
         minSdk 27
         targetSdk 34
-        versionCode 7
+        versionCode 8
         versionName appVersion
         buildConfigField "String", "APP_VERSION", "\"${appVersion}\""
         buildConfigField "String", "MODULE_PACKAGE", "\"com.yuanbao.adcleaner.pro\""

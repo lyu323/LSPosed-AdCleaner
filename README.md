@@ -3,24 +3,32 @@
 > 规则驱动的 LSPosed 去广告 / 界面精简模块：自动跳过开屏、在线识别库、Root 全局配置、拦截日志、KSU 自动检测 GitHub 更新。
 > 仓库：https://github.com/lyu323/LSPosed-AdCleaner
 
-**当前 v3.1.0**：根治「没效果 / 黑屏 / 闪退 / KSU 没按钮 / 桌面两个图标」。
+**当前 v3.2.0**
+
+**v3.2.0 修复（强拦截导致黑屏 / 广告延迟弹出）**：
+- 7 条「吞方法调用」强拦截规则默认关闭，安全护栏强制生效：只记录不拦截，SDK 初始化与启动跳转绝不再被吞
+- 过滤 LSPosed 的 WebView 寄生包回调，同进程规则只装载一次，日志归属不再错乱
+- 新增开屏延迟巡检（300/1000/2200/4000ms）处理异步广告、父卡片隐藏、大布局保护
+- 在线库 sdk_hooks 类名大小写修复（之前被统一小写导致 15 条 SDK Hook 全失效）
+- 日志改异步批量写入，消除启动期主线程 fsync 卡顿；Hook 点缺失聚合为一条诊断
+- 首页「一键修复」按钮 + 日志页「实际拦截命中」统计：根治「没效果 / 黑屏 / 闪退 / KSU 没按钮 / 桌面两个图标」。
 
 **v3.1.0 本轮修复（来自实测日志）**：
 - 日志不再全标 `Android System WebView`：动态解析 **宿主应用 / 前台应用 / 注入包**，日志页按应用筛选 + 作用域诊断
 - 开屏跳过失败「无 OnClickListener」：四级点击（自身→父链→反射 listener→触摸模拟）+ 3 次重试 + 无字按钮按 id 识别
 - 闪退没日志：主动包装默认 UEH + 独立崩溃文件强制落盘 + 进程退出心跳 + 读轮转日志
 - 「去广告 / 点击查看详情」被误清成空白：新增强特征词与按钮文案白名单
-- 新增开屏容器隐藏、广告 deeplink 拦截、进程退出诊断；在线库 288 条
+- 新增开屏容器隐藏、广告 deeplink 拦截、进程退出诊断；在线库 348 条
 
 ---
 
-## ⬇️ 直接下载（v3.1.0 最新版）
+## ⬇️ 直接下载（v3.2.0 最新版）
 
 | 文件 | 用途 | 完整直链 |
 | --- | --- | --- |
-| **AdCleaner-v3.1.0.apk** | 模块 App，覆盖安装 | https://github.com/lyu323/LSPosed-AdCleaner/releases/download/v3.1.0/AdCleaner-v3.1.0.apk |
-| **AdCleaner-Magisk-v3.1.0.zip** | KSU / Magisk 刷写包 | https://github.com/lyu323/LSPosed-AdCleaner/releases/download/v3.1.0/AdCleaner-Magisk-v3.1.0.zip |
-| LSPosed-AdCleaner-v3.1.0-source.zip | 完整源码 | https://github.com/lyu323/LSPosed-AdCleaner/releases/download/v3.1.0/LSPosed-AdCleaner-v3.1.0-source.zip |
+| **AdCleaner-v3.2.0.apk** | 模块 App，覆盖安装 | https://github.com/lyu323/LSPosed-AdCleaner/releases/download/v3.2.0/AdCleaner-v3.2.0.apk |
+| **AdCleaner-Magisk-v3.2.0.zip** | KSU / Magisk 刷写包 | https://github.com/lyu323/LSPosed-AdCleaner/releases/download/v3.2.0/AdCleaner-Magisk-v3.2.0.zip |
+| LSPosed-AdCleaner-v3.2.0-source.zip | 完整源码 | https://github.com/lyu323/LSPosed-AdCleaner/releases/download/v3.2.0/LSPosed-AdCleaner-v3.2.0-source.zip |
 
 配套管理器「轻净 LSPosed」：https://github.com/lyu323/LSPosed-Vector-Custom/releases/latest
 更多链接见 [DOWNLOAD.md](DOWNLOAD.md)。
@@ -55,14 +63,14 @@
 
 ## 🔄 在线识别库（不会一直是老版本）
 
-仓库根 [`rules.json`](rules.json) 含 **288+ 条**特征（SDK 类名 / 域名 / 资源 id /
+仓库根 [`rules.json`](rules.json) 含 **348+ 条**特征（SDK 类名 / 域名 / 资源 id /
 文案 / 开屏 Activity / 跳过文案 / 信息流 / SDK hooks / 保护白名单）。
 模块启动自动从 GitHub raw 拉取并与内置基线合并，**不发版也能更新**；
 设置页、KSU ▶ 执行、WebUI 均可手动同步。
 
 ---
 
-## 🛡 20 条规则
+## 🛡 22 条规则
 
 自动跳过开屏 · WebView 资源拦截 · 通知栏广告 · 信息流隐藏 · 闪退日志 ·
 隐藏广告位 · 挂载阶段隐藏 · 文案清理 · GET/POST 请求拦截 · 悬浮广告 ·
@@ -103,7 +111,7 @@ JDK 17 + Android SDK 34。
 
 ```bash
 ./gradlew assembleDebug
-./scripts/build-magisk.sh AdCleaner-v3.1.0.apk
+./scripts/build-magisk.sh AdCleaner-v3.2.0.apk
 ```
 
 推 `main` 自动构建；打 `v*` tag 自动产出 APK + ZIP + 源码并发布 Release（附完整直链）。

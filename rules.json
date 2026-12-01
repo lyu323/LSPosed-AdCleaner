@@ -1,7 +1,7 @@
 {
-  "version": "2026.12.01-2",
+  "version": "2026.12.01-3",
   "date": "2026-12-01",
-  "note": "轻净在线识别库 v3.1.0。新增 text_strong / text_protect / skip_ids，修复文案误清与无字跳过按钮；模块启动时自动拉取，与内置基线合并，不发版也能更新。",
+  "note": "轻净在线识别库 v3.2.0。修复 sdk_hooks 类名大小写（之前被统一小写导致在线 SDK Hook 全部失败）；新增 container_words / late_texts 供开屏延迟巡检与父卡片隐藏使用；模块启动时自动拉取，与内置基线合并去重，不发版也能更新。",
   "sdk_classes": [
     "com.bytedance.sdk.openadsdk.api",
     "com.bytedance.sdk.openadsdk.core",
@@ -58,6 +58,14 @@
     "sponsor_card", "sponsored_item", "promotion_banner", "advertise_view",
     "ad_countdown", "ad_close", "ad_icon", "ad_image"
   ],
+  "container_words": [
+    "splash_ad_container", "ad_splash_container", "tt_splash_ad",
+    "tt_splash_container", "gdt_splash_container", "ks_splash_container",
+    "ad_container_root", "splash_ad_root", "ad_root_view",
+    "floating_ad_container", "ad_float_container", "splash_ad_frame",
+    "ad_frame_layout", "splash_ad_view", "ad_splash_view",
+    "tt_ad_splash", "pangle_splash", "gdt_splash_view"
+  ],
   "text_words": [
     "广告", "推广", "赞助", "立即下载", "打开应用", "下载应用", "安装应用",
     "领取福利", "限时优惠", "马上抢", "摇一摇", "扭一扭", "去查看详情",
@@ -71,6 +79,14 @@
     "sponsored", "advertisement", "install now", "download now",
     "promoted", "推广内容", "精品推荐", "为你推荐下载", "广告推广",
     "看完视频", "解锁vip", "开通会员立减"
+  ],
+  "late_texts": [
+    "看1个广告", "看一个广告", "看广告", "即可畅享", "免费领", "领取福利",
+    "立即下载", "下载应用", "安装应用", "打开应用", "马上抢", "限时优惠",
+    "摇一摇", "扭一扭", "去查看详情", "立即领取", "打开看看",
+    "sponsored", "advertisement", "install now", "download now",
+    "promoted", "推广内容", "精品推荐", "为你推荐下载", "广告推广",
+    "看视频免费", "解锁vip", "开通会员立减", "广告"
   ],
   "text_protect": [
     "去广告", "跳过", "关闭", "取消", "确定", "确认", "返回", "下一步",
@@ -123,6 +139,9 @@
     "viewpager", "recyclerview", "content_frame", "main_content", "main_root",
     "root_content", "fragment_container", "bottomnavigation", "tablayout",
     "appbar", "collapsing", "nestedscroll", "splash_root", "launch_root",
-    "welcome_root", "splash_container", "toolbar", "actionbar"
+    "welcome_root", "splash_container", "toolbar", "actionbar",
+    "activity_root", "page_root", "fragment_root", "home_container",
+    "main_container", "base_container", "content_root", "window_root",
+    "player_root", "video_root", "feed_root", "list_root"
   ]
 }

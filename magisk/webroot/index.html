@@ -37,17 +37,17 @@
 <div class="hero">
   <h1>轻净 · 广告精简</h1>
   <p>自动跳过开屏 · 在线识别库 · Root 全局配置 · 拦截日志 · KSU 内检查更新</p>
-  <span class="badge">v3.1.0 · KernelSU / Magisk WebUI</span>
+  <span class="badge">v3.2.0 · KernelSU / Magisk WebUI</span>
 </div>
 
 <div class="wrap">
 
   <div class="card">
-    <h2>⬇️ 完整下载链接（v3.1.0 最新版）</h2>
+    <h2>⬇️ 完整下载链接（v3.2.0 最新版）</h2>
     <p>两个 App 与模块都固定签名、固定包名，直接覆盖安装，不会多出图标。</p>
-    <a class="link" href="https://github.com/lyu323/LSPosed-AdCleaner/releases/download/v3.1.0/AdCleaner-v3.1.0.apk" target="_blank">模块 APK：AdCleaner-v3.1.0.apk</a>
-    <a class="link" href="https://github.com/lyu323/LSPosed-AdCleaner/releases/download/v3.1.0/AdCleaner-Magisk-v3.1.0.zip" target="_blank">KSU / Magisk 刷写包：AdCleaner-Magisk-v3.1.0.zip</a>
-    <a class="link" href="https://github.com/lyu323/LSPosed-AdCleaner/releases/download/v3.1.0/LSPosed-AdCleaner-v3.1.0-source.zip" target="_blank">源码：LSPosed-AdCleaner-v3.1.0-source.zip</a>
+    <a class="link" href="https://github.com/lyu323/LSPosed-AdCleaner/releases/download/v3.2.0/AdCleaner-v3.2.0.apk" target="_blank">模块 APK：AdCleaner-v3.2.0.apk</a>
+    <a class="link" href="https://github.com/lyu323/LSPosed-AdCleaner/releases/download/v3.2.0/AdCleaner-Magisk-v3.2.0.zip" target="_blank">KSU / Magisk 刷写包：AdCleaner-Magisk-v3.2.0.zip</a>
+    <a class="link" href="https://github.com/lyu323/LSPosed-AdCleaner/releases/download/v3.2.0/LSPosed-AdCleaner-v3.2.0-source.zip" target="_blank">源码：LSPosed-AdCleaner-v3.2.0-source.zip</a>
     <a class="btn sec" href="https://github.com/lyu323/LSPosed-AdCleaner/releases/latest" target="_blank">打开最新 Release</a>
   </div>
 
@@ -68,7 +68,20 @@
   </div>
 
   <div class="card">
-    <h2>★ v3.1.0：日志归属与开屏跳过</h2>
+    <h2>★ v3.2.0：黑屏 / 进不去 / 广告延迟弹出已修</h2>
+    <p>① <b>强拦截吞掉 SDK 初始化与启动跳转</b> 是黑屏元凶：7 条高风险规则默认关，
+       安全护栏强制生效，只记录不拦截；首页新增「一键修复」。<br>
+    ② <b>WebView 寄生包回调</b> 导致同进程规则装载两遍、SDK 类找不到刷屏失败：
+       现按进程名识别真实宿主，寄生回调直接跳过。<br>
+    ③ <b>久一点又弹开屏广告</b>：新增 Activity 显示后 300/1000/2200/4000ms
+       四次 View 树巡检，点掉异步加载的跳过按钮、隐藏广告容器。<br>
+    ④ <b>清了文字广告还在</b>：命中推广文案时整块隐藏父卡片；大布局保护杜绝隐藏整页根布局。<br>
+    ⑤ 在线库 sdk_hooks 类名大小写修复（之前被统一小写，15 条 SDK Hook 全失效）；
+       日志改异步批量写入，消除启动期主线程 fsync 卡顿。</p>
+  </div>
+
+  <div class="card">
+    <h2>v3.1.0：日志归属与开屏跳过</h2>
     <p>① <b>日志全是 Android System WebView</b>：改为按命中 View 的 Context 解析
        <span class="ok">宿主应用 / 前台应用 / 注入包</span>，腾讯视频的命中显示腾讯视频，日志页可按应用筛选并查看作用域诊断。<br>
     ② <b>跳过按钮不可点击</b>：四级点击（自身 → 父链 → 反射 Listener → 触摸模拟）+ 3 次延时重试 + 无字按钮按资源 id 识别。<br>
@@ -86,8 +99,8 @@
     ③ <b>闪退</b>：旧版对 <code>startActivity</code>/<code>addView</code>/SDK init 直接
        <code>setResult(null)</code>。现在默认完全不装载这些规则，需手动开「强拦截」。</p>
     <div class="stat">
-      <div><b>20</b><span>条规则</span></div>
-      <div><b>288+</b><span>在线特征</span></div>
+      <div><b>22</b><span>条规则</span></div>
+      <div><b>348+</b><span>在线特征</span></div>
       <div><b>3</b><span>应用分类</span></div>
     </div>
   </div>
@@ -99,7 +112,7 @@
       <div class="tile"><b>WebView 资源拦截</b><span>shouldInterceptRequest 返回空资源，拦广告图片 JS 不白屏</span></div>
       <div class="tile"><b>信息流 / Banner</b><span>按资源 id 与 SDK 类名隐藏广告条目与广告位</span></div>
       <div class="tile"><b>通知栏广告</b><span>含推广 / 立即下载文案的通知不弹出</span></div>
-      <div class="tile"><b>插屏 / 激励视频</b><span>SDK 初始化与广告 Activity 跳转（强拦截可选）</span></div>
+      <div class="tile"><b>插屏 / 激励视频</b><span>隐藏广告容器 + 自动点跳过（不吞 SDK 初始化，不会黑屏）</span></div>
       <div class="tile"><b>在线识别库</b><span>GitHub raw 下发 rules.json，启动时自动更新，不一直是老版本</span></div>
     </div>
   </div>
@@ -132,7 +145,7 @@
 <script>
 const API='https://api.github.com/repos/lyu323/LSPosed-AdCleaner/releases/latest';
 const RULES='https://raw.githubusercontent.com/lyu323/LSPosed-AdCleaner/main/rules.json';
-const LOCAL='v3.1.0';
+const LOCAL='v3.2.0';
 const GLOBAL='/data/local/tmp/adcleaner';
 function set(id,t){document.getElementById(id).textContent=t;}
 function hasKsu(){return !!(window.ksu && ksu.exec);}

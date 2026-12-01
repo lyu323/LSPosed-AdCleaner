@@ -42,7 +42,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/** 拦截日志 v3.1.0：显示真实宿主应用、前台应用、注入包，不再全标 WebView */
+/** 拦截日志 v3.2.0：真实宿主应用、命中统计、安全护栏诊断 */
 public class LogActivity extends AppCompatActivity {
 
     private final List<Entry> all = new ArrayList<>();
@@ -51,7 +51,7 @@ public class LogActivity extends AppCompatActivity {
     private LogAdapter adapter;
     private String filter = "";
     private String appFilter = "";
-    private TextView tvEmpty, tvStat, tvScope, tvFilterNow;
+    private TextView tvEmpty, tvStat, tvScope, tvFilterNow, tvHit, tvAdvice;
     private LinearLayout appChips;
     private final Handler h = new Handler(Looper.getMainLooper());
     private final Runnable autoRefresh = new Runnable() {
@@ -74,6 +74,8 @@ public class LogActivity extends AppCompatActivity {
         tvStat = findViewById(R.id.tvLogStat);
         tvScope = findViewById(R.id.tvLogScope);
         tvFilterNow = findViewById(R.id.tvLogFilterNow);
+        tvHit = findViewById(R.id.tvLogHit);
+        tvAdvice = findViewById(R.id.tvLogAdvice);
         appChips = findViewById(R.id.appChips);
         RecyclerView rv = findViewById(R.id.rvLogs);
         rv.setLayoutManager(new LinearLayoutManager(this));
@@ -138,6 +140,7 @@ public class LogActivity extends AppCompatActivity {
         if (all.size() > 1200) all.subList(1200, all.size()).clear();
         buildAppChips(false);
         buildScopeDiagnose();
+        buildHitStat();
         refilter();
         if (all.isEmpty()) {
             tvEmpty.setText("还没有日志。\n\n排查顺序：\n① LSPosed 里模块已启用且勾选了目标 App\n"
@@ -181,7 +184,6 @@ public class LogActivity extends AppCompatActivity {
         finally { if (br != null) try { br.close(); } catch (Throwable ignored) { } }
     }
 
-    /** 把独立崩溃文件也读进来，避免「闪退没显示」 */
     private void addCrashFiles() {
         File dir = HookLog.crashDir();
         File[] fs = dir != null ? dir.listFiles() : null;
@@ -260,19 +262,72 @@ public class LogActivity extends AppCompatActivity {
         return app.substring(0, 9) + "…";
     }
 
-    /** 作用域诊断：列出日志里出现过 engine/start 的包，直接回答「有没有拦用户应用」 */
+    /** 作用域诊断：兼容 v3.2.0 的 inject / ready / parasitic_package 三类引擎日志 */
     private void buildScopeDiagnose() {
         StringBuilder sb = new StringBuilder("作用域诊断（模块实际注入过哪些进程）：\n");
-        Set<String> lines = new LinkedHashSet<>();
+        Map<String, String> best = new LinkedHashMap<>();
+        int parasitic = 0;
         for (Entry e : all) {
-            if (!"engine".equals(e.rule) || !"start".equals(e.action)) continue;
-            String mark = HookLog.SUCCESS.equals(e.result) ? "✓生效" : "○排除";
-            lines.add("  " + mark + "  " + (e.app.isEmpty() ? e.showPkg : e.app)
-                    + "  " + e.showPkg + "  " + e.reason);
+            if ("engine".equals(e.rule) && "parasitic_package".equals(e.action)) parasitic++;
+            if (!"engine".equals(e.rule)) continue;
+            if (!"inject".equals(e.action) && !"ready".equals(e.action)
+                    && !"start".equals(e.action) && !"duplicate".equals(e.action)) continue;
+            String mark;
+            if (e.reason.contains("不在作用域")) mark = "○排除";
+            else if (e.reason.contains("重复")) mark = "◆去重";
+            else if (e.reason.contains("装载完成")) mark = "✓生效";
+            else mark = "✓注入";
+            String line = "  " + mark + "  " + (e.app.isEmpty() ? e.showPkg : e.app)
+                    + "  " + e.showPkg + "  " + e.reason;
+            String old = best.get(e.showPkg);
+            // 「规则装载完成」优先于「模块已注入」，让状态一眼可确认
+            if (old == null || (e.reason.contains("装载完成") && !old.contains("装载完成"))) {
+                best.put(e.showPkg, line);
+            }
         }
-        if (lines.isEmpty()) sb.append("  暂无注入记录 —— 说明目标 App 没被 LSPosed 勾选，或模块未启用");
-        else for (String l : lines) sb.append(l).append('\n');
+        if (best.isEmpty()) sb.append("  暂无注入记录 —— 目标 App 没被 LSPosed 勾选，或模块未启用");
+        else for (String l : best.values()) sb.append(l).append('\n');
+        if (parasitic > 0) {
+            sb.append("  ◆ 已忽略 ").append(parasitic)
+                    .append(" 次 WebView 寄生包回调（v3.2.0 起不再重复装载规则）");
+        }
         tvScope.setText(sb.toString().trim());
+    }
+
+    /** 命中统计：直接回答「到底有没有拦到」 */
+    private void buildHitStat() {
+        Map<String, Integer> hits = new LinkedHashMap<>();
+        int guard = 0, patrol = 0;
+        for (Entry e : all) {
+            if (!HookLog.SUCCESS.equals(e.result)) continue;
+            if (e.reason.contains("安全护栏")) { guard++; continue; }
+            if (e.reason.contains("巡检") || e.reason.startsWith("延迟巡检")) { patrol++; }
+            if ("engine".equals(e.rule)) continue;
+            Integer n = hits.get(e.rule);
+            hits.put(e.rule, n == null ? 1 : n + 1);
+        }
+        StringBuilder sb = new StringBuilder("实际拦截命中：");
+        if (hits.isEmpty()) sb.append(" 暂无（规则已装载但还没匹配到广告 View）");
+        else {
+            for (Map.Entry<String, Integer> en : hits.entrySet()) {
+                sb.append(" ").append(en.getKey()).append("×").append(en.getValue());
+            }
+        }
+        tvHit.setText(sb.toString());
+
+        StringBuilder adv = new StringBuilder();
+        if (guard > 0) adv.append("✓ 安全护栏已拦下 ").append(guard)
+                .append(" 次高风险吞调用（这些正是黑屏/卡启动的来源）\n");
+        if (patrol > 0) adv.append("✓ 延迟巡检命中 ").append(patrol).append(" 次（异步弹出的广告）\n");
+        boolean strongOn = false, safeOn = true;
+        for (Entry e : all) {
+            if (e.detail.contains("强拦截=true")) strongOn = true;
+            if (e.detail.contains("安全护栏=false")) safeOn = false;
+        }
+        if (strongOn && !safeOn) adv.append("⚠ 检测到「强拦截 + 关闭安全护栏」，可能出现黑屏，建议回设置页恢复推荐\n");
+        else if (strongOn) adv.append("✓ 强拦截已开，但安全护栏生效：只记录不吞调用，不会黑屏\n");
+        if (adv.length() == 0) adv.append("提示：日志按「宿主应用」归属；点上方「按应用」可单独看某个 App。");
+        tvAdvice.setText(adv.toString().trim());
     }
 
     private void clear() {
@@ -293,6 +348,8 @@ public class LogActivity extends AppCompatActivity {
     private String dump() {
         StringBuilder sb = new StringBuilder("轻净 · 广告精简 拦截日志\n\n");
         sb.append(tvScope.getText()).append("\n\n");
+        sb.append(tvHit.getText()).append("\n");
+        sb.append(tvAdvice.getText()).append("\n\n");
         for (Entry e : shown) {
             sb.append("[").append(e.time).append("] ").append(resultCn(e.result))
                     .append(" | ").append(e.app).append(" (").append(e.showPkg).append(")")

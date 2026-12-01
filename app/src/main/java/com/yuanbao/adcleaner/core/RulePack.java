@@ -16,10 +16,12 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Arrays;
 import java.util.List;
 
-/** 在线规则库 v3.1.0：GitHub raw 拉取，与内置基线合并，不发版也能更新 */
+/** 在线规则库 v3.2.0：GitHub raw 拉取，与内置基线合并，不发版也能更新 */
 public final class RulePack {
 
     public static final String KEY_VERSION = "rulepack_version";
@@ -28,6 +30,12 @@ public final class RulePack {
 
     private static final String GLOBAL_DIR = "/data/local/tmp/adcleaner";
     private static final String GLOBAL_FILE = GLOBAL_DIR + "/rules.json";
+
+    /** 这些分组是「类名 / 类名#方法」，大小写敏感，绝不能 toLowerCase。
+     *  v3.1.0 把所有分组统一小写，导致 com.bytedance...TTAdSdk#init 变成
+     *  ...ttadsdk#init，在线 SDK 拦截 15 条全部找不到类（日志里一屏 ✗失败）。 */
+    private static final Set<String> CASE_SENSITIVE =
+            new HashSet<>(Arrays.asList("sdk_hooks", "sdk_classes", "protect_words"));
 
     public static final class Status {
         public boolean ok;
@@ -97,7 +105,8 @@ public final class RulePack {
         int n = 0;
         for (String k : new String[]{"sdk_classes", "domains", "id_words", "text_words",
                 "text_strong", "text_protect", "window_words", "splash_activities",
-                "skip_texts", "skip_ids", "sdk_hooks", "protect_words", "feed_words"}) {
+                "skip_texts", "skip_ids", "sdk_hooks", "protect_words", "feed_words",
+                "container_words", "late_texts"}) {
             JSONArray a = j.optJSONArray(k);
             if (a != null) n += a.length();
         }
@@ -142,6 +151,8 @@ public final class RulePack {
         m.sdkHooks = list(GlobalRules.SDK_HOOKS);
         m.protectWords = list(GlobalRules.PROTECT_WORDS);
         m.feedWords = list(GlobalRules.FEED_WORDS);
+        m.containerWords = list(GlobalRules.CONTAINER_WORDS);
+        m.lateTexts = list(GlobalRules.LATE_AD_TEXTS);
 
         String text = null;
         File g = new File(GLOBAL_FILE);
@@ -168,6 +179,8 @@ public final class RulePack {
             add(m.sdkHooks, j, "sdk_hooks");
             add(m.protectWords, j, "protect_words");
             add(m.feedWords, j, "feed_words");
+            add(m.containerWords, j, "container_words");
+            add(m.lateTexts, j, "late_texts");
             m.online = true;
         } catch (Throwable ignored) { }
         return m;
@@ -189,10 +202,19 @@ public final class RulePack {
     private static void add(List<String> out, JSONObject j, String key) {
         JSONArray a = j.optJSONArray(key);
         if (a == null) return;
+        boolean keepCase = CASE_SENSITIVE.contains(key);
         for (int i = 0; i < a.length(); i++) {
-            String s = a.optString(i, "").trim().toLowerCase();
-            if (!s.isEmpty() && !out.contains(s)) out.add(s);
+            String raw = a.optString(i, "").trim();
+            if (raw.isEmpty()) continue;
+            String s = keepCase ? raw : raw.toLowerCase();
+            if (!containsIgnoreCase(out, s)) out.add(s);
         }
+    }
+
+    /** 去重：内置基线与在线库重复条目（忽略大小写）只保留一条，避免规则被 hook 两遍 */
+    private static boolean containsIgnoreCase(List<String> out, String s) {
+        for (String o : out) if (o.equalsIgnoreCase(s)) return true;
+        return false;
     }
 
     public static final class Merged {
@@ -200,13 +222,14 @@ public final class RulePack {
         public String version;
         public List<String> sdkClasses, domains, idWords, textWords, textStrong,
                 textProtect, windowWords, splashActivities, skipTexts, skipIds,
-                sdkHooks, protectWords, feedWords;
+                sdkHooks, protectWords, feedWords, containerWords, lateTexts;
 
         public int total() {
             return sdkClasses.size() + domains.size() + idWords.size() + textWords.size()
                     + textStrong.size() + textProtect.size() + windowWords.size()
                     + splashActivities.size() + skipTexts.size() + skipIds.size()
-                    + sdkHooks.size() + protectWords.size() + feedWords.size();
+                    + sdkHooks.size() + protectWords.size() + feedWords.size()
+                    + containerWords.size() + lateTexts.size();
         }
     }
 }

@@ -53,6 +53,7 @@ public class MainActivity extends AppCompatActivity {
     private SharedPreferences sp;
     private SwitchMaterial swMaster, swAllApps, swGlobal, swDebug, swStrong, swRuleAuto;
     private SwitchMaterial swForegroundOnly, swHookWebview;
+    private SwitchMaterial swSafeStrong, swSplashWatch, swDeepTextHide, swBigViewGuard;
     private EditText etScope, etCustom, etExtra;
     private TextView tvVersion, tvUpdate, tvAppCount, tvFeatureCount;
     private TextView tvStatRules, tvStatApps, tvStatFeatures, tvPresetNow;
@@ -85,6 +86,10 @@ public class MainActivity extends AppCompatActivity {
         swRuleAuto = findViewById(R.id.swRuleAuto);
         swForegroundOnly = findViewById(R.id.swForegroundOnly);
         swHookWebview = findViewById(R.id.swHookWebview);
+        swSafeStrong = findViewById(R.id.swSafeStrong);
+        swSplashWatch = findViewById(R.id.swSplashWatch);
+        swDeepTextHide = findViewById(R.id.swDeepTextHide);
+        swBigViewGuard = findViewById(R.id.swBigViewGuard);
         etScope = findViewById(R.id.etScope);
         etCustom = findViewById(R.id.etCustom);
         etExtra = findViewById(R.id.etExtraWords);
@@ -115,6 +120,10 @@ public class MainActivity extends AppCompatActivity {
         swRuleAuto.setChecked(sp.getBoolean(ModPrefs.KEY_RULEPACK_AUTO, true));
         swForegroundOnly.setChecked(sp.getBoolean(ModPrefs.KEY_FOREGROUND_ONLY, false));
         swHookWebview.setChecked(sp.getBoolean(ModPrefs.KEY_HOOK_WEBVIEW, false));
+        swSafeStrong.setChecked(sp.getBoolean(ModPrefs.KEY_SAFE_STRONG, true));
+        swSplashWatch.setChecked(sp.getBoolean(ModPrefs.KEY_SPLASH_WATCH, true));
+        swDeepTextHide.setChecked(sp.getBoolean(ModPrefs.KEY_DEEP_TEXT_HIDE, true));
+        swBigViewGuard.setChecked(sp.getBoolean(ModPrefs.KEY_BIG_VIEW_GUARD, true));
         swMaster.setOnCheckedChangeListener((b, c) -> save(false));
         swAllApps.setOnCheckedChangeListener((b, c) -> { save(false); refreshStatus(); });
         swGlobal.setOnCheckedChangeListener((b, c) -> save(false));
@@ -123,6 +132,10 @@ public class MainActivity extends AppCompatActivity {
         swRuleAuto.setOnCheckedChangeListener((b, c) -> save(false));
         swForegroundOnly.setOnCheckedChangeListener((b, c) -> save(false));
         swHookWebview.setOnCheckedChangeListener((b, c) -> { save(false); refreshStatus(); });
+        swSafeStrong.setOnCheckedChangeListener((b, c) -> { save(false); refreshStatus(); });
+        swSplashWatch.setOnCheckedChangeListener((b, c) -> save(false));
+        swDeepTextHide.setOnCheckedChangeListener((b, c) -> save(false));
+        swBigViewGuard.setOnCheckedChangeListener((b, c) -> save(false));
 
         etScope.setText(sp.getString(ModPrefs.KEY_SCOPE, ""));
         etCustom.setText(sp.getString(ModPrefs.KEY_CUSTOM, ""));
@@ -147,6 +160,7 @@ public class MainActivity extends AppCompatActivity {
         findViewById(R.id.btnOpenManager).setOnClickListener(v -> openManager());
         findViewById(R.id.btnCopyAll).setOnClickListener(v -> copyScope());
         findViewById(R.id.btnReset).setOnClickListener(v -> resetRecommended());
+        findViewById(R.id.btnFixBlackScreen).setOnClickListener(v -> fixBlackScreen());
         findViewById(R.id.btnEnableAllRules).setOnClickListener(v -> applyPreset("aggressive"));
         findViewById(R.id.btnPresetSimple).setOnClickListener(v -> applyPreset("simple"));
         findViewById(R.id.btnPresetBalanced).setOnClickListener(v -> applyPreset("balanced"));
@@ -349,8 +363,10 @@ public class MainActivity extends AppCompatActivity {
 
         String p = sp.getString(ModPrefs.KEY_PRESET, "balanced");
         boolean strong = sp.getBoolean(ModPrefs.KEY_STRONG, false);
+        boolean safe = sp.getBoolean(ModPrefs.KEY_SAFE_STRONG, true);
         tvPresetNow.setText("当前预设：" + ("simple".equals(p) ? "极简" : "aggressive".equals(p) ? "激进" : "均衡")
-                + "  ·  " + (strong ? "强拦截（可能误伤，遇到问题请关）" : "安全模式（推荐，只会隐藏/点跳过）"));
+                + "  ·  " + (strong ? (safe ? "强拦截（安全护栏生效，不会黑屏）" : "强拦截（护栏已关，高风险）")
+                : "安全模式（推荐）"));
         tvDiagnose.setText(diagnoseText());
     }
 
@@ -374,10 +390,16 @@ public class MainActivity extends AppCompatActivity {
         e.putString(ModPrefs.KEY_PRESET, mode)
                 .putBoolean(ModPrefs.KEY_GLOBAL, true)
                 .putBoolean(ModPrefs.KEY_MASTER, true)
-                .putBoolean(ModPrefs.KEY_STRONG, "aggressive".equals(mode));
+                .putBoolean(ModPrefs.KEY_STRONG, "aggressive".equals(mode))
+                .putBoolean(ModPrefs.KEY_SAFE_STRONG, true) // 无论哪种预设，护栏都强制开
+                .putBoolean(ModPrefs.KEY_SPLASH_WATCH, true)
+                .putBoolean(ModPrefs.KEY_BIG_VIEW_GUARD, true);
         for (Rule r : AdRules.all()) {
             boolean on;
-            if ("simple".equals(mode)) {
+            if (r.action.startsWith("STRONG_")) {
+                // v3.2.0：吞调用类高风险规则永不因预设被打开
+                on = false;
+            } else if ("simple".equals(mode)) {
                 on = r.id.equals("hide_ad_views") || r.id.equals("auto_skip_splash")
                         || r.id.equals("block_ad_url") || r.id.equals("webview_intercept");
             } else if ("aggressive".equals(mode)) {
@@ -423,9 +445,12 @@ public class MainActivity extends AppCompatActivity {
         sb.append("设备：").append(Build.MODEL).append('\n');
         sb.append("LSPosed 管理器：").append(hasPackage("org.lsposed.manager") ? "已安装" : "未检测到").append('\n');
         sb.append("强拦截：").append(sp.getBoolean(ModPrefs.KEY_STRONG, false) ? "开" : "关").append('\n');
+        sb.append("安全护栏（防黑屏）：").append(sp.getBoolean(ModPrefs.KEY_SAFE_STRONG, true) ? "开（推荐）" : "关（高风险）").append('\n');
+        sb.append("开屏延迟巡检：").append(sp.getBoolean(ModPrefs.KEY_SPLASH_WATCH, true) ? "开" : "关").append('\n');
+        sb.append("大布局保护：").append(sp.getBoolean(ModPrefs.KEY_BIG_VIEW_GUARD, true) ? "开" : "关").append('\n');
         sb.append("仅前台生效：").append(sp.getBoolean(ModPrefs.KEY_FOREGROUND_ONLY, false) ? "开" : "关").append('\n');
-        sb.append("Hook 系统 WebView：").append(sp.getBoolean(ModPrefs.KEY_HOOK_WEBVIEW, false) ? "开" : "关（默认排除，避免日志被 WebView 刷屏）").append('\n');
-        sb.append("日志归属：宿主 View / 前台应用 / 注入包 三字段已分离");
+        sb.append("Hook 系统 WebView：").append(sp.getBoolean(ModPrefs.KEY_HOOK_WEBVIEW, false) ? "开" : "关（默认排除）").append('\n');
+        sb.append("日志归属：宿主 View / 前台应用 / 注入包 三字段分离");
         return sb.toString();
     }
 
@@ -486,6 +511,10 @@ public class MainActivity extends AppCompatActivity {
             j.put(ModPrefs.KEY_STRONG, swStrong.isChecked());
             j.put(ModPrefs.KEY_FOREGROUND_ONLY, swForegroundOnly.isChecked());
             j.put(ModPrefs.KEY_HOOK_WEBVIEW, swHookWebview.isChecked());
+            j.put(ModPrefs.KEY_SAFE_STRONG, swSafeStrong.isChecked());
+            j.put(ModPrefs.KEY_SPLASH_WATCH, swSplashWatch.isChecked());
+            j.put(ModPrefs.KEY_DEEP_TEXT_HIDE, swDeepTextHide.isChecked());
+            j.put(ModPrefs.KEY_BIG_VIEW_GUARD, swBigViewGuard.isChecked());
             j.put(ModPrefs.KEY_SCOPE, etScope.getText().toString().trim());
             j.put(ModPrefs.KEY_EXCLUDE, sp.getString(ModPrefs.KEY_EXCLUDE, ""));
             j.put(ModPrefs.KEY_CATEGORIES, sp.getString(ModPrefs.KEY_CATEGORIES, ""));
@@ -519,6 +548,10 @@ public class MainActivity extends AppCompatActivity {
                     .putBoolean(ModPrefs.KEY_STRONG, j.optBoolean(ModPrefs.KEY_STRONG, false))
                     .putBoolean(ModPrefs.KEY_FOREGROUND_ONLY, j.optBoolean(ModPrefs.KEY_FOREGROUND_ONLY, false))
                     .putBoolean(ModPrefs.KEY_HOOK_WEBVIEW, j.optBoolean(ModPrefs.KEY_HOOK_WEBVIEW, false))
+                    .putBoolean(ModPrefs.KEY_SAFE_STRONG, j.optBoolean(ModPrefs.KEY_SAFE_STRONG, true))
+                    .putBoolean(ModPrefs.KEY_SPLASH_WATCH, j.optBoolean(ModPrefs.KEY_SPLASH_WATCH, true))
+                    .putBoolean(ModPrefs.KEY_DEEP_TEXT_HIDE, j.optBoolean(ModPrefs.KEY_DEEP_TEXT_HIDE, true))
+                    .putBoolean(ModPrefs.KEY_BIG_VIEW_GUARD, j.optBoolean(ModPrefs.KEY_BIG_VIEW_GUARD, true))
                     .putString(ModPrefs.KEY_SCOPE, j.optString(ModPrefs.KEY_SCOPE, ""))
                     .putString(ModPrefs.KEY_EXCLUDE, j.optString(ModPrefs.KEY_EXCLUDE, ""))
                     .putString(ModPrefs.KEY_CATEGORIES, j.optString(ModPrefs.KEY_CATEGORIES, ""))
@@ -544,6 +577,11 @@ public class MainActivity extends AppCompatActivity {
                 .putBoolean(ModPrefs.KEY_RULEPACK_AUTO, true)
                 .putBoolean(ModPrefs.KEY_FOREGROUND_ONLY, false)
                 .putBoolean(ModPrefs.KEY_HOOK_WEBVIEW, false)
+                .putBoolean(ModPrefs.KEY_SAFE_STRONG, true)
+                .putBoolean(ModPrefs.KEY_SPLASH_WATCH, true)
+                .putBoolean(ModPrefs.KEY_DEEP_TEXT_HIDE, true)
+                .putBoolean(ModPrefs.KEY_BIG_VIEW_GUARD, true)
+                .putBoolean(ModPrefs.KEY_QUIET_MISSING, true)
                 .putString(ModPrefs.KEY_SCOPE, "")
                 .putString(ModPrefs.KEY_EXCLUDE, "")
                 .putString(ModPrefs.KEY_CATEGORIES, "")
@@ -554,6 +592,28 @@ public class MainActivity extends AppCompatActivity {
         e.apply();
         ConfigBridge.publish(this);
         Toast.makeText(this, "已恢复推荐设置", Toast.LENGTH_SHORT).show();
+        recreate();
+    }
+
+    /** ★ v3.2.0「一键修复」：关强拦截 / 开安全护栏 / 开延迟巡检 / 高风险规则强制关 */
+    private void fixBlackScreen() {
+        SharedPreferences.Editor e = sp.edit();
+        e.putBoolean(ModPrefs.KEY_STRONG, false)
+                .putBoolean(ModPrefs.KEY_SAFE_STRONG, true)
+                .putBoolean(ModPrefs.KEY_SPLASH_WATCH, true)
+                .putBoolean(ModPrefs.KEY_DEEP_TEXT_HIDE, true)
+                .putBoolean(ModPrefs.KEY_BIG_VIEW_GUARD, true)
+                .putBoolean(ModPrefs.KEY_QUIET_MISSING, true)
+                .putBoolean(ModPrefs.KEY_HOOK_WEBVIEW, false)
+                .putString(ModPrefs.KEY_PRESET, "balanced");
+        String[] dangerous = {"block_ad_dialog", "block_ad_intent", "block_ad_activity",
+                "block_ad_deeplink", "trim_recommend", "block_sdk_init", "block_ad_toast"};
+        for (String id : dangerous) e.putBoolean("rule_" + id, false);
+        e.apply();
+        ConfigBridge.publish(this);
+        Toast.makeText(this,
+                "已修复：关闭强拦截、开启安全护栏与延迟巡检。\n强制停止并重新打开目标 App 生效",
+                Toast.LENGTH_LONG).show();
         recreate();
     }
 
@@ -593,6 +653,11 @@ public class MainActivity extends AppCompatActivity {
                 .putBoolean(ModPrefs.KEY_RULEPACK_AUTO, swRuleAuto.isChecked())
                 .putBoolean(ModPrefs.KEY_FOREGROUND_ONLY, swForegroundOnly.isChecked())
                 .putBoolean(ModPrefs.KEY_HOOK_WEBVIEW, swHookWebview.isChecked())
+                .putBoolean(ModPrefs.KEY_SAFE_STRONG, swSafeStrong.isChecked())
+                .putBoolean(ModPrefs.KEY_SPLASH_WATCH, swSplashWatch.isChecked())
+                .putBoolean(ModPrefs.KEY_DEEP_TEXT_HIDE, swDeepTextHide.isChecked())
+                .putBoolean(ModPrefs.KEY_BIG_VIEW_GUARD, swBigViewGuard.isChecked())
+                .putBoolean(ModPrefs.KEY_QUIET_MISSING, true)
                 .putString(ModPrefs.KEY_SCOPE, etScope.getText().toString().trim())
                 .putString(ModPrefs.KEY_CUSTOM, etCustom.getText().toString().trim())
                 .putString(ModPrefs.KEY_EXTRA, etExtra.getText().toString().trim())

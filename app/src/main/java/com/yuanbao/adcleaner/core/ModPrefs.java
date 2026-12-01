@@ -13,7 +13,7 @@ import java.util.Set;
 
 import de.robv.android.xposed.XSharedPreferences;
 
-/** Hook 侧配置读取 v3.1.0：全局 JSON 优先，XSharedPreferences 兜底 */
+/** Hook 侧配置读取 v3.2.0：全局 JSON 优先，XSharedPreferences 兜底 */
 public final class ModPrefs {
 
     public static final String PREFS_NAME = PrefsBridge.PREFS_NAME;
@@ -29,10 +29,21 @@ public final class ModPrefs {
     public static final String KEY_STRONG = "strong_mode";
     public static final String KEY_CATEGORIES = "scope_categories";
     public static final String KEY_RULEPACK_AUTO = RulePack.KEY_AUTO;
-    /** v3.1.0：只在前台应用生效（默认关，避免后台服务 View 漏拦） */
     public static final String KEY_FOREGROUND_ONLY = "foreground_only";
-    /** v3.1.0：把系统 WebView 进程也纳入（默认关，减少「日志全是 google」的干扰） */
     public static final String KEY_HOOK_WEBVIEW = "hook_webview";
+
+    /** v3.2.0：强拦截安全化。开启后强拦截规则只「记录」不「吞调用」，
+     *  杜绝 block_sdk_init / startActivity / Dialog.show 被 setResult(null) 后
+     *  App 等回调超时 → 黑屏 / 久久进不去。默认强制开启。 */
+    public static final String KEY_SAFE_STRONG = "safe_strong";
+    /** v3.2.0：开屏延迟巡检。广告异步加载时规则只触发一次，补 4 次扫描。 */
+    public static final String KEY_SPLASH_WATCH = "splash_watch";
+    /** v3.2.0：命中推广文案时把所在小卡片一起隐藏，而不是只清文字。 */
+    public static final String KEY_DEEP_TEXT_HIDE = "deep_text_hide";
+    /** v3.2.0：大容器保护，禁止隐藏占满屏的根布局（防黑屏）。默认开。 */
+    public static final String KEY_BIG_VIEW_GUARD = "big_view_guard";
+    /** v3.2.0：Hook 点找不到时聚合为一条诊断，不再刷屏 ✗失败。 */
+    public static final String KEY_QUIET_MISSING = "quiet_missing";
 
     public static final String CAT_USER = "user";
     public static final String CAT_SYSTEM = "system";
@@ -78,6 +89,12 @@ public final class ModPrefs {
     public boolean strongMode() { return bool(KEY_STRONG, false); }
     public boolean foregroundOnly() { return bool(KEY_FOREGROUND_ONLY, false); }
     public boolean hookWebview() { return bool(KEY_HOOK_WEBVIEW, false); }
+    /** 安全护栏：默认 true，且即使旧配置里没有也强制 true */
+    public boolean safeStrong() { return bool(KEY_SAFE_STRONG, true); }
+    public boolean splashWatch() { return bool(KEY_SPLASH_WATCH, true); }
+    public boolean deepTextHide() { return bool(KEY_DEEP_TEXT_HIDE, true); }
+    public boolean bigViewGuard() { return bool(KEY_BIG_VIEW_GUARD, true); }
+    public boolean quietMissing() { return bool(KEY_QUIET_MISSING, true); }
     public String preset() { return str(KEY_PRESET, "balanced"); }
 
     public boolean ruleEnabled(Rule r) { return bool(r.key(), r.defaultOn); }
@@ -128,7 +145,6 @@ public final class ModPrefs {
         if (packageName == null) return false;
         for (String p : GlobalRules.PROTECT_PACKAGES) {
             if (p.equals(packageName)) {
-                // 系统 WebView 可由设置显式开启
                 if (isWebview(packageName) && hookWebview()) continue;
                 return false;
             }
