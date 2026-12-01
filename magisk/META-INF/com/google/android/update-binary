@@ -1,5 +1,5 @@
 #!/sbin/sh
-# 轻净 · 广告精简 —— 自包含模块安装器 v3.0.0
+# 轻净 · 广告精简 —— 自包含模块安装器 v3.1.0
 #
 # 修复「KSU 不显示执行 / WebUI 按钮」的根因：
 # 旧版用的是 Magisk 模板，硬依赖 /data/adb/magisk/util_functions.sh。
@@ -29,7 +29,7 @@ abort() {
 [ -n "$ZIPFILE" ] && [ -f "$ZIPFILE" ] || abort "找不到模块 zip：$ZIPFILE"
 
 ui_print "--------------------------------"
-ui_print "  轻净 · 广告精简  v3.0.0"
+ui_print "  轻净 · 广告精简  v3.1.0"
 ui_print "  自包含安装器（KSU / Magisk / APatch）"
 ui_print "--------------------------------"
 

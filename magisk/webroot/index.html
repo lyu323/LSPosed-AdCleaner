@@ -37,17 +37,17 @@
 <div class="hero">
   <h1>轻净 · 广告精简</h1>
   <p>自动跳过开屏 · 在线识别库 · Root 全局配置 · 拦截日志 · KSU 内检查更新</p>
-  <span class="badge">v3.0.0 · KernelSU / Magisk WebUI</span>
+  <span class="badge">v3.1.0 · KernelSU / Magisk WebUI</span>
 </div>
 
 <div class="wrap">
 
   <div class="card">
-    <h2>⬇️ 完整下载链接（v3.0.0 最新版）</h2>
+    <h2>⬇️ 完整下载链接（v3.1.0 最新版）</h2>
     <p>两个 App 与模块都固定签名、固定包名，直接覆盖安装，不会多出图标。</p>
-    <a class="link" href="https://github.com/lyu323/LSPosed-AdCleaner/releases/download/v3.0.0/AdCleaner-v3.0.0.apk" target="_blank">模块 APK：AdCleaner-v3.0.0.apk</a>
-    <a class="link" href="https://github.com/lyu323/LSPosed-AdCleaner/releases/download/v3.0.0/AdCleaner-Magisk-v3.0.0.zip" target="_blank">KSU / Magisk 刷写包：AdCleaner-Magisk-v3.0.0.zip</a>
-    <a class="link" href="https://github.com/lyu323/LSPosed-AdCleaner/releases/download/v3.0.0/LSPosed-AdCleaner-v3.0.0-source.zip" target="_blank">源码：LSPosed-AdCleaner-v3.0.0-source.zip</a>
+    <a class="link" href="https://github.com/lyu323/LSPosed-AdCleaner/releases/download/v3.1.0/AdCleaner-v3.1.0.apk" target="_blank">模块 APK：AdCleaner-v3.1.0.apk</a>
+    <a class="link" href="https://github.com/lyu323/LSPosed-AdCleaner/releases/download/v3.1.0/AdCleaner-Magisk-v3.1.0.zip" target="_blank">KSU / Magisk 刷写包：AdCleaner-Magisk-v3.1.0.zip</a>
+    <a class="link" href="https://github.com/lyu323/LSPosed-AdCleaner/releases/download/v3.1.0/LSPosed-AdCleaner-v3.1.0-source.zip" target="_blank">源码：LSPosed-AdCleaner-v3.1.0-source.zip</a>
     <a class="btn sec" href="https://github.com/lyu323/LSPosed-AdCleaner/releases/latest" target="_blank">打开最新 Release</a>
   </div>
 
@@ -68,6 +68,15 @@
   </div>
 
   <div class="card">
+    <h2>★ v3.1.0：日志归属与开屏跳过</h2>
+    <p>① <b>日志全是 Android System WebView</b>：改为按命中 View 的 Context 解析
+       <span class="ok">宿主应用 / 前台应用 / 注入包</span>，腾讯视频的命中显示腾讯视频，日志页可按应用筛选并查看作用域诊断。<br>
+    ② <b>跳过按钮不可点击</b>：四级点击（自身 → 父链 → 反射 Listener → 触摸模拟）+ 3 次延时重试 + 无字按钮按资源 id 识别。<br>
+    ③ <b>闪退没日志</b>：主动包装默认 UEH、独立崩溃文件强制 sync、进程退出心跳、读轮转日志。<br>
+    ④ <b>文案误清</b>：「去广告 / 点击查看详情」等功能按钮文案已保护，只有明确推广句才清理。</p>
+  </div>
+
+  <div class="card">
     <h2>🛡 黑屏 / 闪退 / 没效果 —— 三个真因已修</h2>
     <p>① <b>配置读不到</b>：Android 11+ 的 XSharedPreferences 跨进程几乎必然失效，Hook 一直跑默认值。
        现在走 <span class="ok">Root 全局 JSON（/data/local/tmp/adcleaner/config.json）</span> 为主通道，
@@ -77,8 +86,8 @@
     ③ <b>闪退</b>：旧版对 <code>startActivity</code>/<code>addView</code>/SDK init 直接
        <code>setResult(null)</code>。现在默认完全不装载这些规则，需手动开「强拦截」。</p>
     <div class="stat">
-      <div><b>17</b><span>条规则</span></div>
-      <div><b>210+</b><span>在线特征</span></div>
+      <div><b>20</b><span>条规则</span></div>
+      <div><b>288+</b><span>在线特征</span></div>
       <div><b>3</b><span>应用分类</span></div>
     </div>
   </div>
@@ -123,7 +132,7 @@
 <script>
 const API='https://api.github.com/repos/lyu323/LSPosed-AdCleaner/releases/latest';
 const RULES='https://raw.githubusercontent.com/lyu323/LSPosed-AdCleaner/main/rules.json';
-const LOCAL='v3.0.0';
+const LOCAL='v3.1.0';
 const GLOBAL='/data/local/tmp/adcleaner';
 function set(id,t){document.getElementById(id).textContent=t;}
 function hasKsu(){return !!(window.ksu && ksu.exec);}

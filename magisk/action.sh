@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# 轻净 · 广告精简 —— KSU / Magisk 模块「▶ 执行」按钮  v3.0.0
+# 轻净 · 广告精简 —— KSU / Magisk 模块「▶ 执行」按钮  v3.1.0
 # 通用 shebang：/system/bin/sh 在 KSU、KSU-Next、APatch、Magisk 上都存在。
 
 if command -v ui_print >/dev/null 2>&1; then P=ui_print; else P=echo; fi
@@ -13,7 +13,7 @@ RULES=https://raw.githubusercontent.com/lyu323/LSPosed-AdCleaner/main/rules.json
 GLOBAL=/data/local/tmp/adcleaner
 
 $P "--------------------------------"
-$P "  轻净 · 广告精简  v3.0.0"
+$P "  轻净 · 广告精简  v3.1.0"
 $P "--------------------------------"
 
 # ---------- 按钮自检 ----------
@@ -31,7 +31,7 @@ chmod 755 "$MODDIR/action.sh" "$MODDIR/service.sh" 2>/dev/null
 INSTALLED=""
 if pm path "$PKG" >/dev/null 2>&1; then
   INSTALLED="$PKG"
-  $P "✓ 模块 APK 已安装（v3.0.0 独立签名版）"
+  $P "✓ 模块 APK 已安装（v3.1.0 独立签名版）"
 elif pm path "$LEGACY" >/dev/null 2>&1; then
   $P "· 检测到旧版 $LEGACY，新版包名不同可直接装"
 else
@@ -108,8 +108,8 @@ fi
 if [ -n "$REL" ]; then
   TAG=$(echo "$REL" | tr ',' '\n' | grep -m1 '"tag_name"' | cut -d'"' -f4)
   ZIP=$(echo "$REL" | tr ',' '\n' | grep -m1 'AdCleaner-Magisk-.*\.zip' | cut -d'"' -f4)
-  $P "本地：v3.0.0   ·   GitHub 最新：$TAG"
-  if [ "$TAG" = "v3.0.0" ]; then
+  $P "本地：v3.1.0   ·   GitHub 最新：$TAG"
+  if [ "$TAG" = "v3.1.0" ]; then
     $P "✓ 已是最新版本"
   else
     $P "★ 有新版本！KSU 模块卡片会显示「更新」按钮"

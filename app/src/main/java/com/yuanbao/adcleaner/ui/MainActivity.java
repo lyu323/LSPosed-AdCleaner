@@ -52,6 +52,7 @@ public class MainActivity extends AppCompatActivity {
 
     private SharedPreferences sp;
     private SwitchMaterial swMaster, swAllApps, swGlobal, swDebug, swStrong, swRuleAuto;
+    private SwitchMaterial swForegroundOnly, swHookWebview;
     private EditText etScope, etCustom, etExtra;
     private TextView tvVersion, tvUpdate, tvAppCount, tvFeatureCount;
     private TextView tvStatRules, tvStatApps, tvStatFeatures, tvPresetNow;
@@ -82,6 +83,8 @@ public class MainActivity extends AppCompatActivity {
         swDebug = findViewById(R.id.swDebug);
         swStrong = findViewById(R.id.swSafe);
         swRuleAuto = findViewById(R.id.swRuleAuto);
+        swForegroundOnly = findViewById(R.id.swForegroundOnly);
+        swHookWebview = findViewById(R.id.swHookWebview);
         etScope = findViewById(R.id.etScope);
         etCustom = findViewById(R.id.etCustom);
         etExtra = findViewById(R.id.etExtraWords);
@@ -110,12 +113,16 @@ public class MainActivity extends AppCompatActivity {
         swDebug.setChecked(sp.getBoolean(ModPrefs.KEY_DEBUG, false));
         swStrong.setChecked(sp.getBoolean(ModPrefs.KEY_STRONG, false));
         swRuleAuto.setChecked(sp.getBoolean(ModPrefs.KEY_RULEPACK_AUTO, true));
+        swForegroundOnly.setChecked(sp.getBoolean(ModPrefs.KEY_FOREGROUND_ONLY, false));
+        swHookWebview.setChecked(sp.getBoolean(ModPrefs.KEY_HOOK_WEBVIEW, false));
         swMaster.setOnCheckedChangeListener((b, c) -> save(false));
         swAllApps.setOnCheckedChangeListener((b, c) -> { save(false); refreshStatus(); });
         swGlobal.setOnCheckedChangeListener((b, c) -> save(false));
         swDebug.setOnCheckedChangeListener((b, c) -> save(false));
         swStrong.setOnCheckedChangeListener((b, c) -> { save(false); refreshStatus(); });
         swRuleAuto.setOnCheckedChangeListener((b, c) -> save(false));
+        swForegroundOnly.setOnCheckedChangeListener((b, c) -> save(false));
+        swHookWebview.setOnCheckedChangeListener((b, c) -> { save(false); refreshStatus(); });
 
         etScope.setText(sp.getString(ModPrefs.KEY_SCOPE, ""));
         etCustom.setText(sp.getString(ModPrefs.KEY_CUSTOM, ""));
@@ -415,7 +422,10 @@ public class MainActivity extends AppCompatActivity {
                 .append(" / ").append(Build.SUPPORTED_ABIS.length > 0 ? Build.SUPPORTED_ABIS[0] : "-").append('\n');
         sb.append("设备：").append(Build.MODEL).append('\n');
         sb.append("LSPosed 管理器：").append(hasPackage("org.lsposed.manager") ? "已安装" : "未检测到").append('\n');
-        sb.append("强拦截：").append(sp.getBoolean(ModPrefs.KEY_STRONG, false) ? "开" : "关");
+        sb.append("强拦截：").append(sp.getBoolean(ModPrefs.KEY_STRONG, false) ? "开" : "关").append('\n');
+        sb.append("仅前台生效：").append(sp.getBoolean(ModPrefs.KEY_FOREGROUND_ONLY, false) ? "开" : "关").append('\n');
+        sb.append("Hook 系统 WebView：").append(sp.getBoolean(ModPrefs.KEY_HOOK_WEBVIEW, false) ? "开" : "关（默认排除，避免日志被 WebView 刷屏）").append('\n');
+        sb.append("日志归属：宿主 View / 前台应用 / 注入包 三字段已分离");
         return sb.toString();
     }
 
@@ -474,6 +484,8 @@ public class MainActivity extends AppCompatActivity {
             j.put(ModPrefs.KEY_GLOBAL, swGlobal.isChecked());
             j.put(ModPrefs.KEY_DEBUG, swDebug.isChecked());
             j.put(ModPrefs.KEY_STRONG, swStrong.isChecked());
+            j.put(ModPrefs.KEY_FOREGROUND_ONLY, swForegroundOnly.isChecked());
+            j.put(ModPrefs.KEY_HOOK_WEBVIEW, swHookWebview.isChecked());
             j.put(ModPrefs.KEY_SCOPE, etScope.getText().toString().trim());
             j.put(ModPrefs.KEY_EXCLUDE, sp.getString(ModPrefs.KEY_EXCLUDE, ""));
             j.put(ModPrefs.KEY_CATEGORIES, sp.getString(ModPrefs.KEY_CATEGORIES, ""));
@@ -505,6 +517,8 @@ public class MainActivity extends AppCompatActivity {
                     .putBoolean(ModPrefs.KEY_GLOBAL, j.optBoolean(ModPrefs.KEY_GLOBAL, true))
                     .putBoolean(ModPrefs.KEY_DEBUG, j.optBoolean(ModPrefs.KEY_DEBUG, false))
                     .putBoolean(ModPrefs.KEY_STRONG, j.optBoolean(ModPrefs.KEY_STRONG, false))
+                    .putBoolean(ModPrefs.KEY_FOREGROUND_ONLY, j.optBoolean(ModPrefs.KEY_FOREGROUND_ONLY, false))
+                    .putBoolean(ModPrefs.KEY_HOOK_WEBVIEW, j.optBoolean(ModPrefs.KEY_HOOK_WEBVIEW, false))
                     .putString(ModPrefs.KEY_SCOPE, j.optString(ModPrefs.KEY_SCOPE, ""))
                     .putString(ModPrefs.KEY_EXCLUDE, j.optString(ModPrefs.KEY_EXCLUDE, ""))
                     .putString(ModPrefs.KEY_CATEGORIES, j.optString(ModPrefs.KEY_CATEGORIES, ""))
@@ -528,6 +542,8 @@ public class MainActivity extends AppCompatActivity {
                 .putBoolean(ModPrefs.KEY_DEBUG, false)
                 .putBoolean(ModPrefs.KEY_STRONG, false)
                 .putBoolean(ModPrefs.KEY_RULEPACK_AUTO, true)
+                .putBoolean(ModPrefs.KEY_FOREGROUND_ONLY, false)
+                .putBoolean(ModPrefs.KEY_HOOK_WEBVIEW, false)
                 .putString(ModPrefs.KEY_SCOPE, "")
                 .putString(ModPrefs.KEY_EXCLUDE, "")
                 .putString(ModPrefs.KEY_CATEGORIES, "")
@@ -575,6 +591,8 @@ public class MainActivity extends AppCompatActivity {
                 .putBoolean(ModPrefs.KEY_DEBUG, swDebug.isChecked())
                 .putBoolean(ModPrefs.KEY_STRONG, swStrong.isChecked())
                 .putBoolean(ModPrefs.KEY_RULEPACK_AUTO, swRuleAuto.isChecked())
+                .putBoolean(ModPrefs.KEY_FOREGROUND_ONLY, swForegroundOnly.isChecked())
+                .putBoolean(ModPrefs.KEY_HOOK_WEBVIEW, swHookWebview.isChecked())
                 .putString(ModPrefs.KEY_SCOPE, etScope.getText().toString().trim())
                 .putString(ModPrefs.KEY_CUSTOM, etCustom.getText().toString().trim())
                 .putString(ModPrefs.KEY_EXTRA, etExtra.getText().toString().trim())

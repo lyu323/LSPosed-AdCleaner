@@ -13,7 +13,7 @@ import java.util.Set;
 
 import de.robv.android.xposed.XSharedPreferences;
 
-/** Hook 侧配置读取 v3.0.0：全局 JSON 优先，XSharedPreferences 兜底 */
+/** Hook 侧配置读取 v3.1.0：全局 JSON 优先，XSharedPreferences 兜底 */
 public final class ModPrefs {
 
     public static final String PREFS_NAME = PrefsBridge.PREFS_NAME;
@@ -26,11 +26,13 @@ public final class ModPrefs {
     public static final String KEY_GLOBAL = "global_rules";
     public static final String KEY_EXCLUDE = "exclude_packages";
     public static final String KEY_PRESET = "preset_mode";
-    /** v3.0.0：强拦截开关，默认 false。开启才会装载会吞调用的规则 */
     public static final String KEY_STRONG = "strong_mode";
-    public static final String KEY_SAFE = "safe_mode";
     public static final String KEY_CATEGORIES = "scope_categories";
     public static final String KEY_RULEPACK_AUTO = RulePack.KEY_AUTO;
+    /** v3.1.0：只在前台应用生效（默认关，避免后台服务 View 漏拦） */
+    public static final String KEY_FOREGROUND_ONLY = "foreground_only";
+    /** v3.1.0：把系统 WebView 进程也纳入（默认关，减少「日志全是 google」的干扰） */
+    public static final String KEY_HOOK_WEBVIEW = "hook_webview";
 
     public static final String CAT_USER = "user";
     public static final String CAT_SYSTEM = "system";
@@ -51,7 +53,6 @@ public final class ModPrefs {
         cfg = ConfigBridge.readForHook();
     }
 
-    /** 是否成功拿到了模块 App 下发的配置（用于日志与诊断） */
     public boolean hasLiveConfig() { return cfg != null; }
 
     private boolean bool(String key, boolean def) {
@@ -74,12 +75,12 @@ public final class ModPrefs {
     public boolean debugLog() { return bool(KEY_DEBUG, false); }
     public boolean globalRules() { return bool(KEY_GLOBAL, true); }
     public boolean allApps() { return bool(KEY_ALL_APPS, true); }
-    /** 默认关闭强拦截：这是「黑屏 / 闪退」的根治点 */
     public boolean strongMode() { return bool(KEY_STRONG, false); }
+    public boolean foregroundOnly() { return bool(KEY_FOREGROUND_ONLY, false); }
+    public boolean hookWebview() { return bool(KEY_HOOK_WEBVIEW, false); }
     public String preset() { return str(KEY_PRESET, "balanced"); }
 
     public boolean ruleEnabled(Rule r) { return bool(r.key(), r.defaultOn); }
-
     public String customBlocks() { return str(KEY_CUSTOM, ""); }
 
     public String[] extraWords() {
@@ -126,15 +127,22 @@ public final class ModPrefs {
     public boolean inScope(String packageName, ApplicationInfo ai) {
         if (packageName == null) return false;
         for (String p : GlobalRules.PROTECT_PACKAGES) {
-            if (p.equals(packageName)) return false;
+            if (p.equals(packageName)) {
+                // 系统 WebView 可由设置显式开启
+                if (isWebview(packageName) && hookWebview()) continue;
+                return false;
+            }
         }
         if (excluded().contains(packageName)) return false;
-
         if (allApps()) {
             Set<String> cats = categories();
             if (!cats.isEmpty() && !cats.contains(categoryOf(ai))) return false;
             return true;
         }
         return scope().contains(packageName);
+    }
+
+    private static boolean isWebview(String p) {
+        return "com.google.android.webview".equals(p) || "com.android.webview".equals(p);
     }
 }

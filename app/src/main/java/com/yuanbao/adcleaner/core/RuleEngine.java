@@ -2,7 +2,12 @@ package com.yuanbao.adcleaner.core;
 
 import android.app.Notification;
 import android.content.Intent;
+import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.WebResourceResponse;
@@ -10,8 +15,10 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.ByteArrayInputStream;
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -23,19 +30,16 @@ import de.robv.android.xposed.XC_MethodHook.MethodHookParam;
 import de.robv.android.xposed.XposedHelpers;
 
 /**
- * 规则引擎 v3.0.0 —— 只做安全动作，从根上消除黑屏与闪退。
+ * 规则引擎 v3.1.0
  *
- * 修复的三个真因：
- *  1) 之前 hideView 用 "ad_"/"banner" 等过宽词 + hook View#setVisibility，
- *     会把整个内容容器设成 GONE → 打开 App 先黑屏。现在加 PROTECT 白名单，
- *     且只隐藏「叶子或小子 View」，大容器一律放过。
- *  2) 之前对 startActivity / addView / SDK init 直接 setResult(null)，
- *     让 View 树缺节点、调用方拿 null → 部分 App 一进就崩。现在默认
- *     完全不装载这些规则，只有显式开「强拦截」才启用，且带返回类型保护。
- *  3) 开屏是图片/视频 + 「跳过」按钮，不走 WebView/Dialog，旧规则拦不住。
- *     现在新增 auto_skip_splash：识别跳过按钮并自动 performClick。
- *
- * 所有规则命中 / 失败 / 跳过 / 异常全部写入 HookLog，可在 App 里查看。
+ * 本轮修复（对应用户日志）：
+ *  ① 「跳过按钮不可点击（无 OnClickListener）」：performClick 只试自身就判失败，
+ *     且失败也加入去重集合 → 一次失败永远不重试。现在四级点击 + 3 次延时重试。
+ *  ② 「日志全是 Android System WebView」：所有命中日志改走 HookLog.logView，
+ *     由 View.getContext() 解析真实宿主包名与前台应用，不再用被覆盖的静态包名。
+ *  ③ 「部分没效果 / 闪退」：filter_ad_text 之前把「去广告」「点击查看详情」
+ *     清成空白，按钮错位甚至 NPE。现在强特征才清 + 按钮文案白名单。
+ *  ④ 新增开屏容器隐藏、deeplink 拦截、进程退出诊断。
  */
 public final class RuleEngine {
 
@@ -47,6 +51,7 @@ public final class RuleEngine {
     private final Map<Integer, Boolean> idCache = new HashMap<>();
     private final Set<Integer> clicked = new HashSet<>();
     private final Map<String, String[]> cache = new HashMap<>();
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private int loaded = 0;
 
     public RuleEngine(ModPrefs prefs, ClassLoader classLoader) {
@@ -66,7 +71,7 @@ public final class RuleEngine {
                 continue;
             }
             if (isStrong(r.action) && !strong) {
-                HookLog.skip(r.id, r.action, "安全模式：强拦截规则未装载（可在设置里开启）");
+                HookLog.skip(r.id, r.action, "安全模式：强拦截规则未装载");
                 continue;
             }
             try {
@@ -83,12 +88,11 @@ public final class RuleEngine {
                 "规则装载完成，共 " + loaded + " 条",
                 "规则库=" + words.version + " / 特征=" + words.total()
                         + " / 强拦截=" + strong + " / 在线库=" + words.online
-                        + " / 实时配置=" + prefs.hasLiveConfig());
+                        + " / 实时配置=" + prefs.hasLiveConfig()
+                        + " / 仅前台=" + prefs.foregroundOnly());
     }
 
-    private static boolean isStrong(String a) {
-        return a.startsWith("STRONG_");
-    }
+    private static boolean isStrong(String a) { return a.startsWith("STRONG_"); }
 
     private void apply(Rule r) {
         switch (r.action) {
@@ -96,16 +100,19 @@ public final class RuleEngine {
             case "SKIP_ATTACH": skipAttach(r); break;
             case "FILTER_TEXT": filterText(r); break;
             case "AUTO_SKIP": autoSkip(r); break;
+            case "HIDE_SPLASH": hideSplash(r); break;
             case "BLOCK_URL": blockUrl(r); break;
             case "WEBVIEW_INTERCEPT": webviewIntercept(r); break;
             case "BLOCK_NOTIFY": blockNotify(r); break;
             case "HIDE_FLOAT": hideFloat(r); break;
             case "FEED_TRIM": feedTrim(r); break;
-            case "CRASH_GUARD": crashGuard(r); break;
+            case "CRASH_GUARD": crashGuardHook(r); break;
+            case "EXIT_GUARD": exitGuard(r); break;
             case "STRONG_DIALOG": strongDialog(r); break;
             case "STRONG_INTENT": strongIntent(r); break;
+            case "STRONG_DEEPLINK": strongDeeplink(r); break;
             case "STRONG_COUNT": strongCount(r); break;
-            case "STRONG_SDK": break; // 由 applyGlobalSdk 统一处理
+            case "STRONG_SDK": break;
             case "STRONG_TOAST": strongToast(r); break;
             default: HookLog.fail(r.id, r.action, "未知 action");
         }
@@ -120,14 +127,17 @@ public final class RuleEngine {
         switch (key) {
             case "id": base = words.idWords; break;
             case "text": base = words.textWords; break;
+            case "textStrong": base = words.textStrong; break;
+            case "textProtect": base = words.textProtect; break;
             case "domain": base = words.domains; break;
             case "window": base = words.windowWords; break;
             case "sdk": base = words.sdkClasses; break;
             case "splash": base = words.splashActivities; break;
             case "skip": base = words.skipTexts; break;
+            case "skipId": base = words.skipIds; break;
             case "feed": base = words.feedWords; break;
             case "protect": base = words.protectWords; break;
-            default: base = java.util.Collections.emptyList();
+            default: base = Collections.emptyList();
         }
         String[] out = new String[base.size() + extra.length];
         for (int i = 0; i < base.size(); i++) out[i] = String.valueOf(base.get(i)).toLowerCase();
@@ -148,16 +158,14 @@ public final class RuleEngine {
         catch (Throwable ignored) { return ""; }
     }
 
-    /** 保护：根布局 / 内容容器 / 大 ViewGroup 一律不隐藏，这是黑屏的根治点 */
     private boolean protectedView(View v) {
         try {
             String id = idName(v);
             if (hit(id, w("protect"))) return true;
             if (v.getId() == android.R.id.content) return true;
-            String cls = v.getClass().getName();
-            if (hit(cls, w("protect"))) return true;
+            if (hit(v.getClass().getName(), w("protect"))) return true;
             if (v instanceof ViewGroup && ((ViewGroup) v).getChildCount() > 3) return true;
-            if (v.getParent() == null) return true; // DecorView
+            if (v.getParent() == null) return true;
         } catch (Throwable ignored) { }
         return false;
     }
@@ -186,20 +194,23 @@ public final class RuleEngine {
     }
 
     private static boolean isVoid(MethodHookParam p) {
-        try {
-            return p.method instanceof Method
-                    && ((Method) p.method).getReturnType() == void.class;
-        } catch (Throwable e) { return false; }
+        try { return p.method instanceof Method && ((Method) p.method).getReturnType() == void.class; }
+        catch (Throwable e) { return false; }
+    }
+
+    private static View viewOf(MethodHookParam p) {
+        try { return p.thisObject instanceof View ? (View) p.thisObject : null; }
+        catch (Throwable e) { return null; }
     }
 
     // ---------------- 安全规则 ----------------
 
     private void hideView(final Rule r) {
         hook(r, "android.view.View", "setVisibility", new String[]{"int"}, new XC_MethodHook() {
-            @Override protected void beforeHookedMethod(final MethodHookParam p) {
+            @Override protected void beforeHookedMethod(MethodHookParam p) {
                 try {
-                    View v = (View) p.thisObject;
-                    if (v.getId() == View.NO_ID) return;
+                    View v = viewOf(p);
+                    if (v == null || v.getId() == View.NO_ID) return;
                     Integer key = v.getId();
                     Boolean cached = idCache.get(key);
                     if (cached == null) {
@@ -208,7 +219,7 @@ public final class RuleEngine {
                     }
                     if (cached) {
                         p.args[0] = View.GONE;
-                        HookLog.success(r.id, r.action, "隐藏广告位 View", "id=" + idName(v));
+                        HookLog.successView(r.id, r.action, "隐藏广告位 View", "id=" + idName(v), v);
                     }
                 } catch (Throwable t) { HookLog.crash(r.id, r.action, t); }
             }
@@ -225,7 +236,7 @@ public final class RuleEngine {
                     if (v.getId() == View.NO_ID || protectedView(v)) return;
                     if (hit(idName(v), w("id"))) {
                         v.setVisibility(View.GONE);
-                        HookLog.success(r.id, r.action, "挂载阶段隐藏广告 View", "id=" + idName(v));
+                        HookLog.successView(r.id, r.action, "挂载阶段隐藏广告 View", "id=" + idName(v), v);
                     }
                 } catch (Throwable t) { HookLog.crash(r.id, r.action, t); }
             }
@@ -234,67 +245,232 @@ public final class RuleEngine {
         hook(r, "android.view.ViewGroup", "addView", new String[]{"android.view.View", "int"}, cb);
     }
 
+    /** v3.1.0：只有强推广句才清，按钮文案一律保护 */
     private void filterText(final Rule r) {
-        hook(r, "android.widget.TextView", "setText", new String[]{"java.lang.CharSequence"},
-                new XC_MethodHook() {
-                    @Override protected void beforeHookedMethod(MethodHookParam p) {
-                        try {
-                            Object a = p.args[0];
-                            if (a == null) return;
-                            String s = a.toString();
-                            if (hit(s, w("text")) && !isSkipText(s)) {
-                                p.args[0] = "";
-                                HookLog.success(r.id, r.action, "清理广告文案", s.substring(0, Math.min(40, s.length())));
-                            }
-                        } catch (Throwable t) { HookLog.crash(r.id, r.action, t); }
+        XC_MethodHook cb = new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam p) {
+                try {
+                    Object a = p.args != null && p.args.length > 0 ? p.args[0] : null;
+                    if (a == null) return;
+                    String s = a.toString();
+                    View v = viewOf(p);
+                    if (!shouldFilter(s)) {
+                        if (hit(s, w("textProtect"))) {
+                            HookLog.logView(r.id, r.action, HookLog.SKIP,
+                                    "按钮/功能文案已保护，不清空（修复误清导致空白与闪退）",
+                                    s.substring(0, Math.min(40, s.length())), v);
+                        }
+                        return;
                     }
-                });
+                    p.args[0] = "";
+                    HookLog.successView(r.id, r.action, "清理广告推广文案",
+                            s.substring(0, Math.min(40, s.length())), v);
+                } catch (Throwable t) { HookLog.crash(r.id, r.action, t); }
+            }
+        };
+        hook(r, "android.widget.TextView", "setText", new String[]{"java.lang.CharSequence"}, cb);
+    }
+
+    private boolean shouldFilter(String s) {
+        if (s == null) return false;
+        String t = s.trim();
+        if (t.isEmpty() || t.length() > 80) return false;
+        if (hit(t, w("textProtect"))) return false;
+        if (isSkipText(t)) return false;
+        return hit(t, w("textStrong"));
     }
 
     private boolean isSkipText(String s) {
         if (s == null) return false;
         String t = s.trim().toLowerCase();
-        if (t.length() > 14) return false;
+        if (t.length() > 24) return false;
         for (String k : w("skip")) if (t.contains(k)) return true;
+        // 倒计时型：「5s」「5秒」「跳过 3」
+        if (t.matches(".*\\d+\\s*[s秒].*") && (t.contains("跳过") || t.contains("skip") || t.contains("关闭"))) return true;
         return false;
     }
 
-    /** 核心：识别「跳过」按钮并自动点击，对图片/视频开屏广告最有效 */
+    private boolean isSkipById(View v) {
+        try { return hit(idName(v), w("skipId")); }
+        catch (Throwable e) { return false; }
+    }
+
+    /**
+     * ★ 开屏自动跳过 v3.1.0
+     * 四级点击：自身 performClick → 父链 performClick → 反射 OnClickListener/OnTouchListener
+     * → 构造 MotionEvent 走 dispatchTouchEvent；失败延时 200/700/1500ms 共 3 次重试。
+     */
     private void autoSkip(final Rule r) {
         XC_MethodHook cb = new XC_MethodHook() {
-            @Override protected void afterHookedMethod(final MethodHookParam p) {
+            @Override protected void afterHookedMethod(MethodHookParam p) {
                 try {
-                    final View v = (View) p.thisObject;
+                    final View v = viewOf(p);
+                    if (v == null) return;
                     Object a = p.args != null && p.args.length > 0 ? p.args[0] : null;
-                    if (a == null) return;
-                    String s = a.toString().trim();
-                    if (!isSkipText(s)) return;
+                    String s = a == null ? "" : a.toString().trim();
+                    boolean byText = isSkipText(s);
+                    boolean byId = isSkipById(v);
+                    if (!byText && !byId) return;
                     int key = System.identityHashCode(v);
-                    synchronized (clicked) {
-                        if (clicked.contains(key)) return;
-                        clicked.add(key);
-                    }
-                    v.post(new Runnable() {
-                        @Override public void run() {
-                            try {
-                                View target = v;
-                                if (!v.isClickable() && v.getParent() instanceof View) {
-                                    View parent = (View) v.getParent();
-                                    if (parent.isClickable()) target = parent;
-                                }
-                                boolean ok = target.performClick();
-                                HookLog.log(r.id, r.action,
-                                        ok ? HookLog.SUCCESS : HookLog.FAIL,
-                                        ok ? "自动点击跳过按钮成功" : "跳过按钮不可点击（无 OnClickListener）",
-                                        "text=" + s + " / view=" + v.getClass().getName());
-                            } catch (Throwable t) { HookLog.crash(r.id, r.action, t); }
-                        }
-                    });
+                    synchronized (clicked) { if (clicked.contains(key)) return; }
+                    scheduleClick(r, v, s, byText ? "文案" : "资源id", 0);
                 } catch (Throwable t) { HookLog.crash(r.id, r.action, t); }
             }
         };
         hook(r, "android.widget.TextView", "setText", new String[]{"java.lang.CharSequence"}, cb);
-        hook(r, "android.widget.TextView", "setText", new String[]{"java.lang.CharSequence", "android.widget.TextView$BufferType"}, cb);
+        hook(r, "android.widget.TextView", "setText",
+                new String[]{"java.lang.CharSequence", "android.widget.TextView$BufferType"}, cb);
+        // 无文字跳过按钮（ImageView / 自定义 View）：按 id 在 setVisibility 时识别
+        hook(r, "android.view.View", "setVisibility", new String[]{"int"}, new XC_MethodHook() {
+            @Override protected void afterHookedMethod(MethodHookParam p) {
+                try {
+                    final View v = viewOf(p);
+                    if (v == null || v.getId() == View.NO_ID) return;
+                    if (!isSkipById(v)) return;
+                    int key = System.identityHashCode(v);
+                    synchronized (clicked) { if (clicked.contains(key)) return; }
+                    scheduleClick(r, v, "(无文字按钮)", "资源id", 0);
+                } catch (Throwable t) { HookLog.crash(r.id, r.action, t); }
+            }
+        });
+    }
+
+    private void scheduleClick(final Rule r, final View v, final String text,
+                               final String from, final int attempt) {
+        Runnable task = new Runnable() {
+            @Override public void run() {
+                try {
+                    int key = System.identityHashCode(v);
+                    synchronized (clicked) { if (clicked.contains(key)) return; }
+                    String how = tryClick(v);
+                    if (how != null) {
+                        synchronized (clicked) { clicked.add(key); }
+                        HookLog.logView(r.id, r.action, HookLog.SUCCESS,
+                                "自动跳过开屏成功（" + how + "）",
+                                "识别=" + from + " / text=" + text
+                                        + " / view=" + v.getClass().getName()
+                                        + " / 重试次数=" + attempt, v);
+                        return;
+                    }
+                    if (attempt < 3) {
+                        long delay = attempt == 0 ? 200L : (attempt == 1 ? 700L : 1500L);
+                        mainHandler.postDelayed(new Runnable() {
+                            @Override public void run() {
+                                scheduleClick(r, v, text, from, attempt + 1);
+                            }
+                        }, delay);
+                    } else {
+                        HookLog.failView(r.id, r.action,
+                                "四级点击均失败（已重试 3 次）：View 无 clickable 祖先、无 OnClickListener / OnTouchListener，"
+                                        + "该 App 可能用自绘按钮或手势回调", v);
+                    }
+                } catch (Throwable t) { HookLog.crash(r.id, r.action, t); }
+            }
+        };
+        if (Looper.myLooper() == Looper.getMainLooper()) task.run();
+        else mainHandler.post(task);
+    }
+
+    /** 返回成功的方式名，失败返回 null */
+    private static String tryClick(View v) {
+        // 1) 自身
+        if (v.isClickable() && v.performClick()) return "自身 performClick";
+        // 2) 父链 6 层
+        View cur = v;
+        for (int i = 0; i < 6; i++) {
+            java.lang.reflect.Method gp;
+            try {
+                gp = View.class.getDeclaredMethod("getParent");
+                gp.setAccessible(true);
+                Object parent = gp.invoke(cur);
+                if (!(parent instanceof View)) break;
+                cur = (View) parent;
+                if (cur.isClickable() && cur.performClick()) return "第" + (i + 1) + "层父 View performClick";
+            } catch (Throwable ignored) { break; }
+        }
+        // 3) 反射真实 listener（自身 + 父链）
+        cur = v;
+        for (int i = 0; i < 6; i++) {
+            String how = invokeListeners(cur);
+            if (how != null) return how + (i == 0 ? "" : "(第" + i + "层父 View)");
+            Object parent = getParentQuiet(cur);
+            if (!(parent instanceof View)) break;
+            cur = (View) parent;
+        }
+        // 4) 模拟触摸（自身 + 父链）
+        cur = v;
+        for (int i = 0; i < 4; i++) {
+            if (dispatchTap(cur)) return "dispatchTouchEvent 模拟点击" + (i == 0 ? "" : "(第" + i + "层父 View)");
+            Object parent = getParentQuiet(cur);
+            if (!(parent instanceof View)) break;
+            cur = (View) parent;
+        }
+        return null;
+    }
+
+    private static Object getParentQuiet(View v) {
+        try { return v.getParent(); } catch (Throwable e) { return null; }
+    }
+
+    private static String invokeListeners(View v) {
+        try {
+            Field f = View.class.getDeclaredField("mListenerInfo");
+            f.setAccessible(true);
+            Object li = f.get(v);
+            if (li == null) return null;
+            try {
+                Field cf = li.getClass().getDeclaredField("mOnClickListener");
+                cf.setAccessible(true);
+                View.OnClickListener l = (View.OnClickListener) cf.get(li);
+                if (l != null) { l.onClick(v); return "反射 OnClickListener.onClick"; }
+            } catch (Throwable ignored) { }
+            try {
+                Field tf = li.getClass().getDeclaredField("mOnTouchListener");
+                tf.setAccessible(true);
+                View.OnTouchListener tl = (View.OnTouchListener) tf.get(li);
+                if (tl != null) {
+                    long now = SystemClock.uptimeMillis();
+                    MotionEvent down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, 1, 1, 0);
+                    MotionEvent up = MotionEvent.obtain(now, now + 20, MotionEvent.ACTION_UP, 1, 1, 0);
+                    tl.onTouch(v, down);
+                    tl.onTouch(v, up);
+                    down.recycle(); up.recycle();
+                    return "反射 OnTouchListener.onTouch";
+                }
+            } catch (Throwable ignored) { }
+        } catch (Throwable ignored) { }
+        return null;
+    }
+
+    private static boolean dispatchTap(View v) {
+        try {
+            long now = SystemClock.uptimeMillis();
+            int w = v.getWidth() > 0 ? v.getWidth() / 2 : 1;
+            int h = v.getHeight() > 0 ? v.getHeight() / 2 : 1;
+            MotionEvent down = MotionEvent.obtain(now, now, MotionEvent.ACTION_DOWN, w, h, 0);
+            MotionEvent up = MotionEvent.obtain(now, now + 30, MotionEvent.ACTION_UP, w, h, 0);
+            boolean d = v.dispatchTouchEvent(down);
+            boolean u = v.dispatchTouchEvent(up);
+            down.recycle(); up.recycle();
+            return d || u;
+        } catch (Throwable e) { return false; }
+    }
+
+    /** 开屏广告容器整块隐藏（只动子 View，不动根布局） */
+    private void hideSplash(final Rule r) {
+        hook(r, "android.view.View", "setVisibility", new String[]{"int"}, new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam p) {
+                try {
+                    View v = viewOf(p);
+                    if (v == null || protectedView(v)) return;
+                    String id = idName(v);
+                    if (!hit(id, w("skipId")) && !hit(id, w("splash"))
+                            && !hit(id, new String[]{"splash_ad_container", "tt_splash", "ad_splash"})) return;
+                    p.args[0] = View.GONE;
+                    HookLog.successView(r.id, r.action, "隐藏开屏广告容器", "id=" + id, v);
+                } catch (Throwable t) { HookLog.crash(r.id, r.action, t); }
+            }
+        });
     }
 
     private void blockUrl(final Rule r) {
@@ -308,14 +484,14 @@ public final class RuleEngine {
                     if (!low.startsWith("http://") && !low.startsWith("https://")) return;
                     if (hit(url, w("domain"))) {
                         p.setResult(null);
-                        HookLog.success(r.id, r.action, "拦截广告请求", url.substring(0, Math.min(90, url.length())));
+                        HookLog.successView(r.id, r.action, "拦截广告请求",
+                                url.substring(0, Math.min(90, url.length())), viewOf(p));
                     }
                 } catch (Throwable t) { HookLog.crash(r.id, r.action, t); }
             }
         });
     }
 
-    /** 返回空 WebResourceResponse 而不是让 WebView 白屏 */
     private void webviewIntercept(final Rule r) {
         XC_MethodHook cb = new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
@@ -333,7 +509,8 @@ public final class RuleEngine {
                     if (url == null) return;
                     if (hit(url, w("domain"))) {
                         p.setResult(emptyResponse());
-                        HookLog.success(r.id, r.action, "返回空资源拦截广告", url.substring(0, Math.min(90, url.length())));
+                        HookLog.success(r.id, r.action, "返回空资源拦截广告",
+                                url.substring(0, Math.min(90, url.length())));
                     }
                 } catch (Throwable t) { HookLog.crash(r.id, r.action, t); }
             }
@@ -348,9 +525,7 @@ public final class RuleEngine {
         try {
             return new WebResourceResponse("text/plain", "utf-8",
                     new ByteArrayInputStream("".getBytes(StandardCharsets.UTF_8)));
-        } catch (Throwable t) {
-            return null;
-        }
+        } catch (Throwable t) { return null; }
     }
 
     private void blockNotify(final Rule r) {
@@ -363,13 +538,12 @@ public final class RuleEngine {
                             if (n == null) return;
                             Bundle ex = n.extras;
                             String text = "";
-                            if (ex != null) {
-                                text = String.valueOf(ex.getCharSequence(Notification.EXTRA_TITLE))
-                                        + " " + String.valueOf(ex.getCharSequence(Notification.EXTRA_TEXT));
-                            }
-                            if (hit(text, w("text"))) {
+                            if (ex != null) text = String.valueOf(ex.getCharSequence(Notification.EXTRA_TITLE))
+                                    + " " + String.valueOf(ex.getCharSequence(Notification.EXTRA_TEXT));
+                            if (hit(text, w("textStrong")) || hit(text, w("text"))) {
                                 p.setResult(null);
-                                HookLog.success(r.id, r.action, "拦截广告通知", text.substring(0, Math.min(50, text.length())));
+                                HookLog.success(r.id, r.action, "拦截广告通知",
+                                        text.substring(0, Math.min(50, text.length())));
                             }
                         } catch (Throwable t) { HookLog.crash(r.id, r.action, t); }
                     }
@@ -380,12 +554,12 @@ public final class RuleEngine {
         hook(r, "android.view.View", "setVisibility", new String[]{"int"}, new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
                 try {
-                    View v = (View) p.thisObject;
-                    if (protectedView(v)) return;
+                    View v = viewOf(p);
+                    if (v == null || protectedView(v)) return;
                     String cls = v.getClass().getName();
                     if (hit(cls, w("sdk"))) {
                         p.args[0] = View.GONE;
-                        HookLog.success(r.id, r.action, "隐藏 SDK 悬浮广告", cls);
+                        HookLog.successView(r.id, r.action, "隐藏 SDK 悬浮广告", cls, v);
                     }
                 } catch (Throwable t) { HookLog.crash(r.id, r.action, t); }
             }
@@ -396,19 +570,19 @@ public final class RuleEngine {
         hook(r, "android.view.View", "setVisibility", new String[]{"int"}, new XC_MethodHook() {
             @Override protected void beforeHookedMethod(MethodHookParam p) {
                 try {
-                    View v = (View) p.thisObject;
-                    if (protectedView(v)) return;
+                    View v = viewOf(p);
+                    if (v == null || protectedView(v)) return;
                     if (hit(idName(v), w("feed")) || hit(v.getClass().getName(), w("feed"))) {
                         p.args[0] = View.GONE;
-                        HookLog.success(r.id, r.action, "隐藏信息流广告条目", idName(v));
+                        HookLog.successView(r.id, r.action, "隐藏信息流广告条目", idName(v), v);
                     }
                 } catch (Throwable t) { HookLog.crash(r.id, r.action, t); }
             }
         });
     }
 
-    /** 包装崩溃处理器记录闪退堆栈，原处理器照常执行 */
-    private void crashGuard(final Rule r) {
+    /** 保留 hook：App 后续再设置 UEH 时也包装（主动默认 UEH 已在 HookMain 装好） */
+    private void crashGuardHook(final Rule r) {
         hook(r, "java.lang.Thread", "setDefaultUncaughtExceptionHandler",
                 new String[]{"java.lang.Thread$UncaughtExceptionHandler"},
                 new XC_MethodHook() {
@@ -416,27 +590,34 @@ public final class RuleEngine {
                         try {
                             final Thread.UncaughtExceptionHandler origin =
                                     (Thread.UncaughtExceptionHandler) p.args[0];
-                            if (origin == null || origin.getClass().getName().startsWith("com.yuanbao.adcleaner")) return;
+                            if (origin == null || origin.getClass().getName().contains("adcleaner")) return;
                             p.args[0] = new Thread.UncaughtExceptionHandler() {
                                 @Override public void uncaughtException(Thread t, Throwable e) {
-                                    try {
-                                        StringBuilder sb = new StringBuilder();
-                                        sb.append(e == null ? "unknown" : e.getClass().getName()).append(": ")
-                                                .append(e == null ? "" : String.valueOf(e.getMessage()));
-                                        if (e != null) {
-                                            StackTraceElement[] st = e.getStackTrace();
-                                            for (int i = 0; i < Math.min(8, st.length); i++)
-                                                sb.append(" | ").append(st[i].toString());
-                                        }
-                                        HookLog.log(r.id, r.action, HookLog.CRASH,
-                                                "目标 App 发生闪退", "thread=" + t.getName() + " / " + sb);
-                                    } catch (Throwable ignored) { }
+                                    try { HookLog.crashNow(r.id, "uncaughtException", e, t.getName(), HookLog.injectPkg()); }
+                                    catch (Throwable ignored) { }
                                     if (origin != null) origin.uncaughtException(t, e);
                                 }
                             };
                         } catch (Throwable t) { HookLog.crash(r.id, r.action, t); }
                     }
                 });
+    }
+
+    /** 进程被主动结束也记录，绝不吞调用 */
+    private void exitGuard(final Rule r) {
+        XC_MethodHook cb = new XC_MethodHook() {
+            @Override protected void beforeHookedMethod(MethodHookParam p) {
+                try {
+                    String arg = p.args != null && p.args.length > 0 ? String.valueOf(p.args[0]) : "-";
+                    HookLog.exitNow(r.id, "进程主动结束（区分于闪退）",
+                            "调用=" + p.method + " / 参数=" + arg
+                                    + " / pid=" + android.os.Process.myPid(), HookLog.injectPkg());
+                } catch (Throwable ignored) { }
+            }
+        };
+        hook(r, "android.os.Process", "killProcess", new String[]{"int"}, cb);
+        hook(r, "java.lang.System", "exit", new String[]{"int"}, cb);
+        hook(r, "java.lang.Runtime", "halt", new String[]{"int"}, cb);
     }
 
     // ---------------- 强拦截（默认不装载） ----------------
@@ -462,17 +643,35 @@ public final class RuleEngine {
                             Intent i = (Intent) p.args[0];
                             if (i == null || i.getComponent() == null) return;
                             String action = i.getAction();
-                            // 启动流程白名单：绝不吞 MAIN / LAUNCHER，这是「打开就黑屏」的根治点
-                            if (Intent.ACTION_MAIN.equals(action)) return;
-                            if (i.hasCategory(Intent.CATEGORY_LAUNCHER)) return;
+                            if (Intent.ACTION_MAIN.equals(action) || i.hasCategory(Intent.CATEGORY_LAUNCHER)) return;
                             String cls = i.getComponent().getClassName();
                             if (!hit(cls, w("window")) && !hit(cls, w("splash")) && !hit(cls, w("sdk"))) return;
-                            if (!isVoid(p)) {
-                                HookLog.fail(r.id, r.action, "方法非 void，跳过拦截");
-                                return;
-                            }
+                            if (!isVoid(p)) { HookLog.fail(r.id, r.action, "方法非 void，跳过拦截"); return; }
                             p.setResult(null);
                             HookLog.success(r.id, r.action, "拦截广告 Activity 跳转", cls);
+                        } catch (Throwable t) { HookLog.crash(r.id, r.action, t); }
+                    }
+                });
+    }
+
+    private void strongDeeplink(final Rule r) {
+        hook(r, "android.app.Activity", "startActivity", new String[]{"android.content.Intent"},
+                new XC_MethodHook() {
+                    @Override protected void beforeHookedMethod(MethodHookParam p) {
+                        try {
+                            Intent i = (Intent) p.args[0];
+                            if (i == null || Intent.ACTION_MAIN.equals(i.getAction())
+                                    || i.hasCategory(Intent.CATEGORY_LAUNCHER)) return;
+                            Uri data = i.getData();
+                            String s = data == null ? "" : data.toString().toLowerCase();
+                            if (s.isEmpty()) s = String.valueOf(i.toUri(0)).toLowerCase();
+                            if (!hit(s, new String[]{"tbopen", "taobao://", "tmall://", "alipays://",
+                                    "market://", "appinstall", "adlanding", "landingpage", "download"})
+                                    && !hit(s, w("domain"))) return;
+                            if (!isVoid(p)) { HookLog.fail(r.id, r.action, "方法非 void，跳过拦截"); return; }
+                            p.setResult(null);
+                            HookLog.success(r.id, r.action, "拦截广告 deeplink 拉起",
+                                    s.substring(0, Math.min(100, s.length())));
                         } catch (Throwable t) { HookLog.crash(r.id, r.action, t); }
                     }
                 });
@@ -498,7 +697,7 @@ public final class RuleEngine {
                     if (v == null || !isVoid(p)) return;
                     StringBuilder sb = new StringBuilder();
                     collect(v, sb);
-                    if (hit(sb.toString(), w("text"))) p.setResult(null);
+                    if (hit(sb.toString(), w("textStrong"))) p.setResult(null);
                 } catch (Throwable t) { HookLog.crash(r.id, r.action, t); }
             }
         });
@@ -512,7 +711,6 @@ public final class RuleEngine {
         }
     }
 
-    /** SDK 初始化拦截：只有强拦截模式才真正 setResult，且非 void 一律跳过 */
     private void applyGlobalSdk() {
         if (!prefs.ruleEnabled(findRule("block_sdk_init"))) return;
         if (!strong) {
@@ -529,10 +727,7 @@ public final class RuleEngine {
             hook(findRule("block_sdk_init"), cls, method, types, new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
                     try {
-                        if (!isVoid(p)) {
-                            HookLog.fail("block_sdk_init", "STRONG_SDK", "非 void 返回，跳过");
-                            return;
-                        }
+                        if (!isVoid(p)) { HookLog.fail("block_sdk_init", "STRONG_SDK", "非 void 返回，跳过"); return; }
                         p.setResult(null);
                         HookLog.success("block_sdk_init", "STRONG_SDK", "跳过 SDK 初始化", "");
                     } catch (Throwable t) { HookLog.crash("block_sdk_init", "STRONG_SDK", t); }
@@ -560,10 +755,7 @@ public final class RuleEngine {
                     ? parts[2].trim().split("\\s*,\\s*") : new String[0];
             hook(findRule("block_sdk_init"), cls, method, types, new XC_MethodHook() {
                 @Override protected void beforeHookedMethod(MethodHookParam p) {
-                    try {
-                        if (!isVoid(p)) return;
-                        p.setResult(null);
-                    } catch (Throwable ignored) { }
+                    try { if (isVoid(p)) p.setResult(null); } catch (Throwable ignored) { }
                 }
             });
         }

@@ -4,6 +4,75 @@
 > 新版**直接覆盖**旧版，不再新增第二个 App / 桌面图标，旧版本不再保留在设备上。
 > GitHub 历史 tag 作为归档保留，方便对照；Release 一律只推最新并附完整直链。
 
+## v3.1.0（2026-12-01）
+
+### 🔥 用户实测日志反馈的四个真 bug，逐个修掉
+
+**① 日志全是 `Android System WebView`，看不到用户应用 / 前台应用**
+`HookLog` 之前用**静态变量** `pkg/appName` 记录归属，LSPosed 在系统 WebView
+进程回调 `handleLoadPackage` 后把它覆盖成 `com.google.android.webview`，
+于是腾讯视频界面里命中的 View（「看1个广告，即可畅享VIP内容」等）全被
+记到 WebView 名下，用户以为「只拦了 google、没拦自己的 App」。
+
+现在每条日志动态解析并落 **4 个身份字段**：
+`inject`（LSPosed 注入包）/ `host`（命中 View 的真实宿主 Context）/
+`fg`（前台应用）/ `proc+pid`。日志页优先显示 **host 应用名**，
+并新增「按应用筛选」chips 与「作用域诊断」区，直接列出
+「模块实际注入过哪些进程、哪些被排除」。
+
+**② 闪退了但日志里没有**
+之前 `crash_guard` 只 hook `Thread.setDefaultUncaughtExceptionHandler`，
+App 若不主动设置（用系统默认 UEH）包装永远不生效；native 崩溃、
+被系统回收、`System.exit` 更是完全不留痕。现在：
+- **主动包装默认 UEH**（HookMain 里 `installDefaultCrashGuard`，带防递归标志）
+- 崩溃写**独立小文件** `/data/local/tmp/adcleaner/crash/*.log`，
+  `FileDescriptor.sync()` 强制落盘，不受 JSONL 轮转影响
+- 新增 `exit_guard`：记录 `killProcess` / `System.exit` / `Runtime.halt`，
+  区分「闪退」与「App 主动结束」
+- **进程存活心跳**：下次启动发现上次未正常结束，补一条
+  「疑似异常退出（含 native 崩溃 / 系统回收 / 手动强停）」诊断
+- 日志页会**合并读取独立崩溃文件**，且读轮转的 `.old`
+- 失败 / 闪退**不限流**（之前 3s 全局限流会吞掉关键日志）
+
+**③ `auto_skip_splash` 失败「跳过按钮不可点击（无 OnClickListener）」**
+（日志：`com.tencent.qqlive · text=跳过 · android.widget.TextView`）
+之前只调一次 `v.performClick()`，`isClickable()==false` 就判失败；
+而且**失败也加入去重集合** → 一次失败后永远不再重试，开屏广告自然没效果。
+
+现在是四级点击 + 重试：
+1. 自身 `performClick`
+2. **父链 6 层**找 clickable 祖先 `performClick`
+3. **反射** `mListenerInfo.mOnClickListener` / `mOnTouchListener` 直接触发
+4. 构造 `MotionEvent` DOWN/UP 走 `dispatchTouchEvent` 模拟点击
+
+失败后 **200ms / 700ms / 1500ms 共 3 次延时重试**，只有成功才去重。
+新增**无文字跳过按钮**识别（`skip` / `tt_splash_skip` / `iv_skip` 等资源 id）、
+**倒计时文案**（「5s后跳过」）、`setText(CharSequence, BufferType)` 双签名。
+
+**④ 部分没效果 / 闪退的隐形诱因：文案被误清**
+日志里「去广告」「点击查看详情」被 `filter_ad_text` 清成空白 ——
+这些是**功能按钮文案**，清空会让按钮变白、点击区域错位，个别 App 甚至
+因文案对象被置空抛 NPE。现在：
+- 新增 `text_strong`：只有明确推广句（看1个广告 / 即可畅享 / 立即下载…）才清
+- 新增 `text_protect`：去广告 / 跳过 / 关闭 / VIP / 查看详情 等一律保护
+- 保护命中会写一条 `○跳过` 日志，原因写明「按钮/功能文案已保护」
+
+### ★ 新增功能与规则（17 → 20 条）
+
+- `hide_splash_ad` 开屏广告容器整块隐藏（只动子 View，不动根布局）
+- `block_ad_deeplink` 拦截 `tbopen://` / `taobao://` / `market://` 等广告拉起（强拦截，默认关）
+- `exit_guard` 进程退出诊断
+- 日志页：**自动 4s 刷新**、按应用筛选 chips、作用域诊断、
+  **导出为 txt 文件**（不只是剪贴板）、`◆诊断` 筛选、宿主/前台/注入包三行展示
+- 设置页新增「仅前台应用生效」「Hook 系统 WebView 进程（默认关）」
+  两个开关；诊断信息同步显示
+- 在线识别库升级 `2026.12.01-2`，新增 `text_strong` / `text_protect` / `skip_ids`
+  三组，共 **288 条**特征，启动自动拉取
+- 系统 WebView 默认加入保护名单（可在设置里显式开启），
+  不再让 WebView 进程刷屏干扰日志
+
+---
+
 ## v3.0.0（2026-12-01）
 
 ### 🔥 根治「还是没效果 / 黑一下又出广告 / 部分 App 闪退」

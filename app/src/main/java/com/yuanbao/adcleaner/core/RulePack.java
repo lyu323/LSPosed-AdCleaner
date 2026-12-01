@@ -19,14 +19,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 
-/**
- * 在线规则库：不依赖发版即可更新识别特征。
- *
- * App 侧 download() 从 GitHub raw 拉 rules.json，写入：
- *   1) 应用私有 files/rules.json（UI 读取）
- *   2) /data/local/tmp/adcleaner/rules.json（root 环境，Hook 侧全局可读）
- * Hook 侧 loadForHook() 优先读全局文件，合并内置基线；读不到就用内置快照。
- */
+/** 在线规则库 v3.1.0：GitHub raw 拉取，与内置基线合并，不发版也能更新 */
 public final class RulePack {
 
     public static final String KEY_VERSION = "rulepack_version";
@@ -56,7 +49,6 @@ public final class RulePack {
                 .getString(KEY_TIME, "内置快照");
     }
 
-    /** App 侧：联网更新。必须在子线程调用 */
     public static Status download(Context ctx) {
         Status s = new Status();
         HttpURLConnection conn = null;
@@ -69,10 +61,7 @@ public final class RulePack {
             conn.setRequestProperty("User-Agent", "AdCleaner-Android");
             conn.setInstanceFollowRedirects(true);
             conn.connect();
-            if (conn.getResponseCode() != 200) {
-                s.error = "HTTP " + conn.getResponseCode();
-                return s;
-            }
+            if (conn.getResponseCode() != 200) { s.error = "HTTP " + conn.getResponseCode(); return s; }
             InputStream in = conn.getInputStream();
             ByteArrayOutputStream out = new ByteArrayOutputStream();
             byte[] buf = new byte[4096];
@@ -87,11 +76,7 @@ public final class RulePack {
             s.total = countAll(j);
             if (s.total < 10) { s.error = "规则库内容异常"; return s; }
 
-            // 私有副本
-            File local = new File(ctx.getFilesDir(), "rules.json");
-            write(local, text);
-
-            // root 全局副本：供所有 App 进程的 Hook 直接读，绕开 XSharedPreferences 失效问题
+            write(new File(ctx.getFilesDir(), "rules.json"), text);
             writeGlobal(text);
 
             SharedPreferences.Editor e = ctx.getSharedPreferences(ModPrefs.PREFS_NAME, Context.MODE_PRIVATE).edit();
@@ -111,7 +96,8 @@ public final class RulePack {
     private static int countAll(JSONObject j) {
         int n = 0;
         for (String k : new String[]{"sdk_classes", "domains", "id_words", "text_words",
-                "window_words", "splash_activities", "skip_texts", "sdk_hooks", "protect_words"}) {
+                "text_strong", "text_protect", "window_words", "splash_activities",
+                "skip_texts", "skip_ids", "sdk_hooks", "protect_words", "feed_words"}) {
             JSONArray a = j.optJSONArray(k);
             if (a != null) n += a.length();
         }
@@ -127,7 +113,6 @@ public final class RulePack {
         } catch (Throwable ignored) { }
     }
 
-    /** root 环境下把规则库写到全局可读目录；无 root 时静默失败，Hook 侧会走内置基线 */
     public static void writeGlobal(String text) {
         try {
             Process p = Runtime.getRuntime().exec(new String[]{"su", "-c",
@@ -141,7 +126,6 @@ public final class RulePack {
         } catch (Throwable ignored) { }
     }
 
-    /** Hook 侧：合并内置基线 + 在线库（只读，绝不联网） */
     public static Merged loadForHook() {
         Merged m = new Merged();
         m.version = GlobalRules.BASELINE_VERSION;
@@ -149,9 +133,12 @@ public final class RulePack {
         m.domains = list(GlobalRules.AD_DOMAINS);
         m.idWords = list(GlobalRules.AD_ID_WORDS);
         m.textWords = list(GlobalRules.AD_TEXT_WORDS);
+        m.textStrong = list(GlobalRules.TEXT_STRONG_WORDS);
+        m.textProtect = list(GlobalRules.TEXT_PROTECT_WORDS);
         m.windowWords = list(GlobalRules.AD_WINDOW_WORDS);
         m.splashActivities = list(GlobalRules.SPLASH_ACTIVITY_WORDS);
         m.skipTexts = list(GlobalRules.SKIP_TEXTS);
+        m.skipIds = list(GlobalRules.SKIP_ID_WORDS);
         m.sdkHooks = list(GlobalRules.SDK_HOOKS);
         m.protectWords = list(GlobalRules.PROTECT_WORDS);
         m.feedWords = list(GlobalRules.FEED_WORDS);
@@ -172,9 +159,12 @@ public final class RulePack {
             add(m.domains, j, "domains");
             add(m.idWords, j, "id_words");
             add(m.textWords, j, "text_words");
+            add(m.textStrong, j, "text_strong");
+            add(m.textProtect, j, "text_protect");
             add(m.windowWords, j, "window_words");
             add(m.splashActivities, j, "splash_activities");
             add(m.skipTexts, j, "skip_texts");
+            add(m.skipIds, j, "skip_ids");
             add(m.sdkHooks, j, "sdk_hooks");
             add(m.protectWords, j, "protect_words");
             add(m.feedWords, j, "feed_words");
@@ -194,9 +184,7 @@ public final class RulePack {
         } catch (Throwable e) { return null; }
     }
 
-    private static List<String> list(String[] a) {
-        return new ArrayList<>(Arrays.asList(a));
-    }
+    private static List<String> list(String[] a) { return new ArrayList<>(Arrays.asList(a)); }
 
     private static void add(List<String> out, JSONObject j, String key) {
         JSONArray a = j.optJSONArray(key);
@@ -210,12 +198,14 @@ public final class RulePack {
     public static final class Merged {
         public boolean online;
         public String version;
-        public List<String> sdkClasses, domains, idWords, textWords, windowWords,
-                splashActivities, skipTexts, sdkHooks, protectWords, feedWords;
+        public List<String> sdkClasses, domains, idWords, textWords, textStrong,
+                textProtect, windowWords, splashActivities, skipTexts, skipIds,
+                sdkHooks, protectWords, feedWords;
 
         public int total() {
             return sdkClasses.size() + domains.size() + idWords.size() + textWords.size()
-                    + windowWords.size() + splashActivities.size() + skipTexts.size()
+                    + textStrong.size() + textProtect.size() + windowWords.size()
+                    + splashActivities.size() + skipTexts.size() + skipIds.size()
                     + sdkHooks.size() + protectWords.size() + feedWords.size();
         }
     }

@@ -12,7 +12,7 @@
         android:layout_height="wrap_content"
         android:background="@drawable/bg_header"
         app:navigationIcon="?attr/homeAsUpIndicator"
-        app:subtitle="包名 / 应用名 / 成功失败 / 原因 / 闪退堆栈"
+        app:subtitle="宿主应用 / 前台应用 / 注入包 / 成功失败 / 闪退"
         app:subtitleTextColor="#CCFFFFFF"
         app:title="拦截日志"
         app:titleTextColor="@color/on_header" />
@@ -22,10 +22,19 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:paddingStart="16dp"
-        android:paddingTop="10dp"
+        android:paddingTop="8dp"
         android:paddingEnd="16dp"
         android:textColor="@color/accent"
         android:textSize="12sp" />
+
+    <TextView
+        android:id="@+id/tvLogFilterNow"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:textColor="@color/text_sub"
+        android:textSize="11sp" />
 
     <HorizontalScrollView
         android:layout_width="match_parent"
@@ -72,14 +81,59 @@
                 android:textColor="@color/accent" />
 
             <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnLogDiag"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="◆诊断"
+                android:textColor="@color/accent" />
+
+            <com.google.android.material.button.MaterialButton
                 android:id="@+id/btnLogSkip"
                 style="@style/Widget.MaterialComponents.Button.TextButton"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="○跳过"
                 android:textColor="@color/accent" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnLogApps"
+                style="@style/Widget.MaterialComponents.Button.TextButton"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="按应用"
+                android:textColor="@color/accent" />
         </LinearLayout>
     </HorizontalScrollView>
+
+    <HorizontalScrollView
+        android:id="@+id/appChipScroll"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingStart="10dp"
+        android:paddingEnd="10dp"
+        android:scrollbars="none">
+
+        <LinearLayout
+            android:id="@+id/appChips"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal" />
+    </HorizontalScrollView>
+
+    <TextView
+        android:id="@+id/tvLogScope"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_input"
+        android:layout_marginStart="12dp"
+        android:layout_marginEnd="12dp"
+        android:layout_marginTop="6dp"
+        android:lineSpacingExtra="3dp"
+        android:padding="10dp"
+        android:textColor="@color/text_sub"
+        android:textSize="10sp"
+        android:fontFamily="monospace" />
 
     <FrameLayout
         android:layout_width="match_parent"
@@ -110,7 +164,7 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="horizontal"
-        android:padding="10dp">
+        android:padding="8dp">
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnLogRefresh"
@@ -118,24 +172,37 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="刷新"
+            android:textSize="11sp"
+            app:cornerRadius="12dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnLogExport"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="5dp"
+            android:layout_weight="1"
+            android:text="导出"
+            android:textSize="11sp"
             app:cornerRadius="12dp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnLogCopy"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="5dp"
             android:layout_weight="1"
             android:text="复制"
+            android:textSize="11sp"
             app:cornerRadius="12dp" />
 
         <com.google.android.material.button.MaterialButton
             android:id="@+id/btnLogClear"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_marginStart="6dp"
+            android:layout_marginStart="5dp"
             android:layout_weight="1"
             android:text="清空"
+            android:textSize="11sp"
             app:cornerRadius="12dp" />
     </LinearLayout>
 

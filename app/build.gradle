@@ -2,9 +2,9 @@ plugins {
     id 'com.android.application'
 }
 
-// v3.0.0：跨进程配置通道（root 全局文件 / ContentProvider 双保险）、
-// 在线规则库、自动跳过开屏、拦截日志、彻底移除吞调用型默认规则。
-def appVersion = '3.0.0'
+// v3.1.0：日志归属改为「宿主应用 / 前台应用」、开屏跳过增强（父链+反射+重试）、
+// 主动崩溃捕获 + 进程异常退出检测、文案白名单防误杀、作用域诊断。
+def appVersion = '3.1.0'
 
 android {
     namespace 'com.yuanbao.adcleaner'
@@ -23,7 +23,7 @@ android {
         applicationId 'com.yuanbao.adcleaner.pro'
         minSdk 27
         targetSdk 34
-        versionCode 6
+        versionCode 7
         versionName appVersion
         buildConfigField "String", "APP_VERSION", "\"${appVersion}\""
         buildConfigField "String", "MODULE_PACKAGE", "\"com.yuanbao.adcleaner.pro\""
